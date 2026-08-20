@@ -51,7 +51,10 @@ public sealed class AudioAnalyzer : IDisposable
 
     private Thread? _thread;
     private volatile bool _running;
-    private double _silenceSeconds;
+    // Starts in the silent state: before any audio has been captured there is, by
+    // definition, no signal. Starting at zero made the analyser announce a signal on its
+    // very first frame and then immediately lose it again.
+    private double _silenceSeconds = SilenceHoldSeconds;
 
     private AudioSignal _signal = AudioSignal.Silent;
 
