@@ -100,11 +100,15 @@ WinForms) with:
 |---|---|
 | `WS_EX_NOREDIRECTIONBITMAP` | Required for a DirectComposition swapchain. Removes the redirection surface entirely, so there is no CPU-side bitmap to maintain. |
 | `WS_EX_TRANSPARENT` | Hit-testing passes straight through — mouse and keyboard reach whatever is underneath. |
-| `WS_EX_LAYERED` | Per-pixel alpha participation in DWM composition. |
 | `WS_EX_NOACTIVATE` | The overlay never steals focus or appears in Alt-Tab. |
 | `WS_EX_TOOLWINDOW` | Keeps it out of the taskbar. |
 | `WS_EX_TOPMOST` | Sits above ordinary windows. |
 | `WS_POPUP` (no `WS_CAPTION`) | No chrome of any kind. |
+
+**`WS_EX_LAYERED` is deliberately absent.** Layered-window alpha and DirectComposition are two
+different compositing paths, and combining them makes DComp content unreliable — typically an
+invisible or fully opaque window, depending on the driver. The premultiplied composition
+swapchain already provides per-pixel alpha, so the layered path is neither needed nor wanted.
 
 Positioned with `SetWindowPos(HWND_TOPMOST, …, SWP_NOACTIVATE)` to the **physical pixel bounds** of
 its monitor.
@@ -165,9 +169,33 @@ with a sync interval of 2, halving the rate.
 
 The mechanism behind the idle target is **dirty-frame suppression**: the render loop tracks whether
 any uniform changed and whether an animation or audio source is currently driving motion. If not, it
-does not present at all. DWM keeps compositing the last presented frame at no cost to this process.
-A static glow therefore costs approximately zero CPU and zero GPU on an ongoing basis. This is the
-design, not an optimisation to be added later.
+presents the settled frame once and then stops. DWM keeps compositing that frame at no cost to this
+process. A static glow therefore costs approximately zero CPU and zero GPU on an ongoing basis. This
+is the design, not an optimisation to be added later.
+
+Blending is **premultiplied source-over** (`One` / `InverseSourceAlpha` on both colour and alpha),
+not disabled. The four perimeter quads never overlap each other, so blending looks unnecessary — but
+without it the shader replaces the alpha channel wherever it draws, which punches translucent holes
+through the opaque background the settings preview clears to. Those holes then reveal whatever
+pixels sit behind the `HwndHost` airspace. Against the transparent clear the overlay uses, blending
+produces an identical result, so one state serves both.
+
+### 3.4.1 Measured results
+
+Taken on the machine described in §1 — Iris Xe integrated graphics, 1920×1200 at 150% scaling,
+CPU averaged over the sampling window and normalised across 12 logical processors:
+
+| State | CPU | Working set | Private bytes |
+|---|---|---|---|
+| Idle: tray only, static light, music sync off | **0.12%** | 144 MB | 100 MB |
+| Music reactive, audio playing, 60 fps | **0.54%** | 166 MB | 117 MB |
+| Idle breathing animation, no audio | 0.64% | 167 MB | — |
+| Settings window open, animating, live meters at 20 Hz | 1.28% | 257 MB | 187 MB |
+
+Comfortably inside the sub-2% target, including the worst case with the settings window open.
+Working set was stable across a 35-second hold, showing no obvious leak. Memory is dominated by
+the WPF framework and the two 1920×1200 swapchain buffers; it drops by roughly 110 MB when the
+settings window is closed.
 
 ### 3.5 Displays (`Lumn.Core`)
 

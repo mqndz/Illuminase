@@ -188,35 +188,63 @@ public sealed record LumnSettings
     public static LumnSettings Default => new();
 
     /// <summary>
-    /// Clamps every numeric field into its valid range. Applied after loading so a
-    /// hand-edited or corrupted config.json produces a usable app rather than a broken
-    /// renderer, and after profile import for the same reason.
+    /// Clamps every numeric field into its valid range and restores any missing section.
+    ///
+    /// Applied after loading so a hand-edited or partial config.json produces a usable app
+    /// rather than a broken renderer, and after profile import for the same reason.
+    ///
+    /// The null coalescing is load-bearing despite the non-nullable declarations above.
+    /// System.Text.Json will happily assign null to a section when the JSON contains an
+    /// explicit <c>"lighting": null</c>, or when a section is absent in some deserialisation
+    /// paths - and a config written by a future version, or by hand, can do exactly that.
+    /// Without this, loading such a file threw a NullReferenceException and the whole
+    /// configuration was quarantined and replaced with defaults.
     /// </summary>
-    public LumnSettings Validated() => this with
+    public LumnSettings Validated()
     {
-        General = General with
+        // Bind each section to a local first. Reading the property again inside the `with`
+        // expressions would dereference the original, null one and defeat the guard.
+        var general = General ?? new GeneralSettings();
+        var lighting = Lighting ?? new LightingSettings();
+        var music = Music ?? new MusicSettings();
+        var display = Display ?? new DisplaySettings();
+        var performance = Performance ?? new PerformanceSettings();
+
+        return this with
         {
-            LowBatteryThresholdPercent = Math.Clamp(General.LowBatteryThresholdPercent, 5, 95),
-        },
-        Lighting = Lighting with
-        {
-            ColorBalance = Math.Clamp(Lighting.ColorBalance, 0d, 1d),
-            Glow = Math.Clamp(Lighting.Glow, 0d, 1d),
-            Thickness = Math.Clamp(Lighting.Thickness, 0d, 1d),
-            AnimationSpeed = Math.Clamp(Lighting.AnimationSpeed, 0d, 1d),
-            TransitionSeconds = Math.Clamp(Lighting.TransitionSeconds, 0.05d, 5d),
-            IdleTimeoutSeconds = Math.Clamp(Lighting.IdleTimeoutSeconds, 0.5d, 120d),
-        },
-        Music = Music with
-        {
-            Sensitivity = Math.Clamp(Music.Sensitivity, 0d, 1d),
-            BeatSensitivity = Math.Clamp(Music.BeatSensitivity, 0d, 1d),
-        },
-        Performance = Performance with
-        {
-            FpsLimit = Math.Clamp(Performance.FpsLimit, 15, 240),
-            BatteryFpsLimit = Math.Clamp(Performance.BatteryFpsLimit, 15, 240),
-            BatteryGlowScale = Math.Clamp(Performance.BatteryGlowScale, 0.1d, 1d),
-        },
-    };
+            General = general with
+            {
+                LowBatteryThresholdPercent = Math.Clamp(general.LowBatteryThresholdPercent, 5, 95),
+            },
+
+            Lighting = lighting with
+            {
+                PrimaryColor = string.IsNullOrWhiteSpace(lighting.PrimaryColor)
+                    ? "#7C3AED" : lighting.PrimaryColor,
+                SecondaryColor = string.IsNullOrWhiteSpace(lighting.SecondaryColor)
+                    ? "#06B6D4" : lighting.SecondaryColor,
+                ColorBalance = Math.Clamp(lighting.ColorBalance, 0d, 1d),
+                Glow = Math.Clamp(lighting.Glow, 0d, 1d),
+                Thickness = Math.Clamp(lighting.Thickness, 0d, 1d),
+                AnimationSpeed = Math.Clamp(lighting.AnimationSpeed, 0d, 1d),
+                TransitionSeconds = Math.Clamp(lighting.TransitionSeconds, 0.05d, 5d),
+                IdleTimeoutSeconds = Math.Clamp(lighting.IdleTimeoutSeconds, 0.5d, 120d),
+            },
+
+            Music = music with
+            {
+                Sensitivity = Math.Clamp(music.Sensitivity, 0d, 1d),
+                BeatSensitivity = Math.Clamp(music.BeatSensitivity, 0d, 1d),
+            },
+
+            Display = display,
+
+            Performance = performance with
+            {
+                FpsLimit = Math.Clamp(performance.FpsLimit, 15, 240),
+                BatteryFpsLimit = Math.Clamp(performance.BatteryFpsLimit, 15, 240),
+                BatteryGlowScale = Math.Clamp(performance.BatteryGlowScale, 0.1d, 1d),
+            },
+        };
+    }
 }
