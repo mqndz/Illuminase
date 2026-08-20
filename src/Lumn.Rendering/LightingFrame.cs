@@ -184,7 +184,11 @@ internal struct GlowConstants
 
             DitherAmount = dither,
             UseGradient = frame.UseGradient ? 1f : 0f,
-            CornerBoost = 0.15f + 0.35f * glow,
+            // Gentle. A corner genuinely receives light from two edges, so some lift is
+            // right, but the first working version of the corner maths measured 23%
+            // brighter at the corner than mid-edge, which read as four hot spots rather
+            // than an even rim. Around 12% looks natural.
+            CornerBoost = 0.08f + 0.20f * glow,
         };
     }
 

@@ -9,7 +9,7 @@
         <views:StringToVisibilityConverter x:Key="StringToVisibility" />
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,10,20,28">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" c:SmoothScroll.Enabled="True" Padding="28,10,20,28">
         <StackPanel MaxWidth="620" HorizontalAlignment="Left">
 
             <TextBlock Text="General" Style="{StaticResource Text.Title}" Margin="0,8,0,20" />

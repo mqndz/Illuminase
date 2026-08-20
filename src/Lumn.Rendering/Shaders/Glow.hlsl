@@ -127,10 +127,20 @@ float4 PSMain(VSOutput input) : SV_Target
     // alone leaves where its derivative is still non-zero at u = 1.
     float falloff = pow(saturate(1.0f - u), FalloffPower) * smoothstep(1.0f, 0.85f, u);
 
-    // Corners receive light from two edges, so without compensation they read as
-    // dimmer than the middle of an edge. Lifting by the second-nearest distance
-    // restores an even rim.
-    float second = min(max(min(dTop, dBottom), 0.0f), max(min(dLeft, dRight), 0.0f));
+    // Corner compensation.
+    //
+    // A corner is where the second-nearest edge is also close. In the middle of an
+    // edge the second-nearest edge is half a screen away, so it contributes nothing.
+    //
+    // The previous version of this computed
+    //     min(min(dTop, dBottom), min(dLeft, dRight))
+    // which is just d again - the nearest edge, not the second nearest - so
+    // "cornerness" collapsed to (1 - u) and the boost applied uniformly along the
+    // whole rim instead of at the corners. Corners got no compensation at all.
+    float vertical = min(dTop, dBottom);
+    float horizontal = min(dLeft, dRight);
+    float second = max(vertical, horizontal);
+
     float cornerness = 1.0f - saturate(second / thickness);
     falloff *= 1.0f + CornerBoost * cornerness * cornerness;
 

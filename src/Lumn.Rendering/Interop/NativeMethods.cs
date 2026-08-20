@@ -32,23 +32,43 @@ internal static partial class NativeMethods
     //   NOREDIRECTIONBITMAP  Required for a DirectComposition swapchain. Removes the
     //                        window redirection surface entirely, so DWM never keeps a
     //                        CPU-side bitmap of this window.
-    //   TRANSPARENT          Hit-testing falls through to whatever is underneath. This is
-    //                        what makes the light click-through.
+    //   LAYERED              Required for click-through. See below.
+    //   TRANSPARENT          Hit-testing falls through to whatever is underneath.
     //   NOACTIVATE           Never takes focus, never appears in Alt-Tab.
     //   TOOLWINDOW           Stays out of the taskbar.
     //   TOPMOST              Sits above ordinary windows.
     //
-    // Deliberately absent: WS_EX_LAYERED. Layered-window alpha and DirectComposition are
-    // two different compositing paths, and combining them makes DComp content unreliable
-    // (typically an invisible or fully opaque window depending on driver). DComp already
-    // provides per-pixel alpha through the premultiplied swapchain, so the layered path is
-    // neither needed nor wanted here.
+    // On LAYERED: this was originally left out, on the theory that layered-window alpha and
+    // DirectComposition are competing compositing paths. That was wrong, and the cost was a
+    // real bug - the overlay swallowed every click inside the glow band.
+    //
+    // WS_EX_TRANSPARENT on its own is not enough. Answering WM_NCHITTEST with HTTRANSPARENT
+    // is not enough either: a test harness confirmed the window proc runs and returns -1,
+    // and clicks still failed to reach the window underneath at all five points probed
+    // around the perimeter. WS_EX_LAYERED | WS_EX_TRANSPARENT is the combination the window
+    // manager actually honours for cross-process pass-through.
+    //
+    // The compositing concern only applies to UpdateLayeredWindow, which Lumn never calls.
+    // A single SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA) marks the window fully
+    // opaque at the layered level and leaves per-pixel alpha to the premultiplied DComp
+    // swapchain, which continues to work - verified by capturing the composited desktop.
 
     internal const uint WS_EX_TOPMOST = 0x00000008;
     internal const uint WS_EX_TRANSPARENT = 0x00000020;
     internal const uint WS_EX_TOOLWINDOW = 0x00000080;
+    internal const uint WS_EX_LAYERED = 0x00080000;
     internal const uint WS_EX_NOACTIVATE = 0x08000000;
     internal const uint WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
+
+    internal const uint LWA_ALPHA = 0x00000002;
+
+    /// <summary>
+    /// Windows 11 rounds the corners of top-level windows by default. On a full-screen
+    /// overlay that clips a small radius out of each corner of the glow, which reads as a
+    /// dark notch where two edges of the light should meet.
+    /// </summary>
+    internal const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    internal const int DWMWCP_DONOTROUND = 1;
 
     internal const uint WS_POPUP = 0x80000000;
     internal const uint WS_VISIBLE = 0x10000000;
@@ -126,6 +146,17 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool ShowWindow(nint hwnd, int cmdShow);
+
+    /// <summary>
+    /// Sets the layered-window alpha. Called once with 255 so the window is opaque at the
+    /// layered level; the actual per-pixel alpha comes from the DirectComposition swapchain.
+    /// </summary>
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetLayeredWindowAttributes(nint hwnd, uint colorKey, byte alpha, uint flags);
+
+    [LibraryImport("dwmapi.dll")]
+    internal static partial int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -53,8 +53,8 @@ public sealed class OverlayWindow : IDisposable
 
             var b = display.Bounds;
             var hwnd = CreateWindowExW(
-                WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
-                WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+                WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TRANSPARENT |
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                 ClassName,
                 // No title: a titled tool window still shows up as the process
                 // MainWindowHandle, which confuses anything looking for the settings window.
@@ -70,6 +70,14 @@ public sealed class OverlayWindow : IDisposable
                 return null;
             }
 
+            // A layered window is not composited at all until its attributes have been set
+            // once. Alpha 255 means "fully opaque at the layered level"; the real per-pixel
+            // alpha still comes from the premultiplied DirectComposition swapchain.
+            if (!SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA))
+                Log.Warn($"SetLayeredWindowAttributes failed: {Marshal.GetLastWin32Error()}");
+
+            DisableCornerRounding(hwnd);
+
             // SW_SHOWNOACTIVATE rather than SW_SHOW: showing must not steal focus from
             // whatever the user is actually working in.
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -81,6 +89,36 @@ public sealed class OverlayWindow : IDisposable
         {
             Log.Error($"Failed to create the overlay window for {display.DeviceName}.", ex);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Opts the overlay out of Windows 11 corner rounding.
+    ///
+    /// DWM rounds top-level windows by default, which on a full-screen overlay clips a small
+    /// radius out of each corner. The glow is cut there and the desktop shows through, which
+    /// reads as a faint dark notch at each corner of the screen where two edges of the light
+    /// should meet.
+    /// </summary>
+    private static void DisableCornerRounding(nint hwnd)
+    {
+        try
+        {
+            var preference = DWMWCP_DONOTROUND;
+            var hr = DwmSetWindowAttribute(
+                hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+
+            // Pre-Windows-11 builds do not know the attribute and return a failure code.
+            // There is nothing to opt out of there, so this is not worth reporting loudly.
+            if (hr != 0) Log.Debug($"Corner-rounding opt-out unavailable (hr=0x{hr:X8}).");
+        }
+        catch (DllNotFoundException)
+        {
+            // dwmapi.dll is always present on supported versions; guard anyway.
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Could not disable corner rounding on the overlay.", ex);
         }
     }
 
