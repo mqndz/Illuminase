@@ -43,6 +43,12 @@ public sealed class OverlayController : IDisposable
     private volatile bool _running;
     private volatile bool _rebuildRequested = true;
 
+    /// <summary>
+    /// True once the settled frame has been presented while idle, so the loop does not keep
+    /// re-presenting an identical image. Cleared as soon as anything starts moving again.
+    /// </summary>
+    private bool _idleFramePresented;
+
     // Guarded by _stateLock.
     private LumnSettings _settings = LumnSettings.Default;
     private AudioSignal _audio = AudioSignal.Silent;
@@ -199,17 +205,32 @@ public sealed class OverlayController : IDisposable
                     if (lightingOff || (paused && fullyFaded))
                         SetTargetsVisible(false);
 
-                    RenderOnce(frame, settings, onBattery);
+                    // Present the settled frame once, then stop. DWM keeps compositing it
+                    // for free, so a static glow costs nothing from here on.
+                    if (!_idleFramePresented)
+                    {
+                        RenderOnce(frame, settings, onBattery);
+                        _idleFramePresented = true;
+                    }
+
+                    MeasuredFps = 0;
+                    framesInWindow = 0;
                     _wake.WaitOne(250);
                     lastTicks = clock.ElapsedTicks;
+                    fpsWindowStart = lastTicks;
                     continue;
                 }
+
+                _idleFramePresented = false;
 
                 if (lightingOff || (paused && fullyFaded))
                 {
                     SetTargetsVisible(false);
+                    MeasuredFps = 0;
+                    framesInWindow = 0;
                     _wake.WaitOne(250);
                     lastTicks = clock.ElapsedTicks;
+                    fpsWindowStart = lastTicks;
                     continue;
                 }
 
