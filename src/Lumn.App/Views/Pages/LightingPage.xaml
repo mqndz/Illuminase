@@ -1,0 +1,172 @@
+<UserControl x:Class="Lumn.App.Views.Pages.LightingPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Lumn.App.Views.Controls"
+             xmlns:views="clr-namespace:Lumn.App.Views"
+             xmlns:s="clr-namespace:Lumn.Core.Settings;assembly=Lumn.Core">
+
+    <UserControl.Resources>
+        <views:EnumToBoolConverter x:Key="EnumToBool" />
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,10,20,28">
+        <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+
+            <TextBlock Text="Lighting" Style="{StaticResource Text.Title}" Margin="0,8,0,20" />
+
+            <!-- ==================== Live preview ====================
+                 This hosts the real renderer, not a mock-up: the same shader, the same
+                 constants, the same code path as the display overlay. -->
+
+            <TextBlock Text="PREVIEW" Style="{StaticResource Text.SectionLabel}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,26" Padding="18">
+                <StackPanel>
+                    <Border CornerRadius="10" Background="#FF08080B" ClipToBounds="True"
+                            BorderBrush="{StaticResource Brush.Stroke}" BorderThickness="1">
+                        <Grid Height="230">
+                            <c:GlowPreview x:Name="Preview" />
+
+                        </Grid>
+                    </Border>
+                    <TextBlock Style="{StaticResource Text.Caption}" Margin="2,10,0,0"
+                               Text="Rendered by the same engine that draws the overlay, so what you see here is what lands on the screen." />
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== Colour ==================== -->
+
+            <TextBlock Text="COLOUR" Style="{StaticResource Text.SectionLabel}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,26">
+                <StackPanel>
+                    <c:SettingRow Header="Gradient"
+                                  Description="Blend two colours around the perimeter, or hold a single colour.">
+                        <ToggleButton Style="{StaticResource LumnToggle}"
+                                      IsChecked="{Binding UseGradient, Mode=TwoWay}" />
+                    </c:SettingRow>
+
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Primary -->
+                        <StackPanel Grid.Column="0">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <Border Width="22" Height="22" CornerRadius="6"
+                                        Background="{Binding PrimaryBrush}"
+                                        BorderBrush="{StaticResource Brush.StrokeStrong}" BorderThickness="1" />
+                                <TextBlock Text="Primary" Style="{StaticResource Text.Body}"
+                                           Margin="10,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <c:ColorWheel x:Name="PrimaryWheel" />
+
+                            <TextBox Style="{StaticResource LumnTextBox}" Margin="0,14,0,0"
+                                     Text="{Binding PrimaryHex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Hex colour, for example #7C3AED" />
+                        </StackPanel>
+
+                        <!-- Secondary -->
+                        <StackPanel Grid.Column="2"
+                                    IsEnabled="{Binding UseGradient}">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <Border Width="22" Height="22" CornerRadius="6"
+                                        Background="{Binding SecondaryBrush}"
+                                        BorderBrush="{StaticResource Brush.StrokeStrong}" BorderThickness="1" />
+                                <TextBlock Text="Secondary" Style="{StaticResource Text.Body}"
+                                           Margin="10,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <c:ColorWheel x:Name="SecondaryWheel" />
+
+                            <TextBox Style="{StaticResource LumnTextBox}" Margin="0,14,0,0"
+                                     Text="{Binding SecondaryHex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Hex colour, for example #06B6D4" />
+                        </StackPanel>
+                    </Grid>
+
+                    <c:SliderRow Header="Colour balance" Margin="0,24,0,0"
+                                 Description="How much of the perimeter the primary colour owns."
+                                 LowLabel="Secondary" HighLabel="Primary"
+                                 IsEnabled="{Binding UseGradient}"
+                                 Minimum="0.05" Maximum="0.95"
+                                 Value="{Binding ColorBalance, Mode=TwoWay}" />
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== Shape ==================== -->
+
+            <TextBlock Text="SHAPE" Style="{StaticResource Text.SectionLabel}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,26">
+                <StackPanel>
+                    <c:SliderRow Header="Thickness"
+                                 Description="How far the light reaches in from the edge of the screen."
+                                 LowLabel="Thin" HighLabel="Thick"
+                                 Minimum="0" Maximum="1"
+                                 Value="{Binding Thickness, Mode=TwoWay}" />
+
+                    <c:SliderRow Header="Glow" Margin="0"
+                                 Description="Brightness, softness and spread together."
+                                 LowLabel="Subtle" HighLabel="Strong"
+                                 Minimum="0" Maximum="1"
+                                 Value="{Binding Glow, Mode=TwoWay}" />
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== Animation ==================== -->
+
+            <TextBlock Text="ANIMATION" Style="{StaticResource Text.SectionLabel}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <c:SettingRow Header="Mode"
+                                  Description="Music Reactive hands the animation over to whatever is playing.">
+                        <ComboBox Style="{StaticResource LumnComboBox}" MinWidth="180"
+                                  SelectedValuePath="Tag"
+                                  SelectedValue="{Binding Animation, Mode=TwoWay}">
+                            <ComboBoxItem Content="Static" Tag="{x:Static s:AnimationMode.Static}" />
+                            <ComboBoxItem Content="Breathing" Tag="{x:Static s:AnimationMode.Breathing}" />
+                            <ComboBoxItem Content="Flow" Tag="{x:Static s:AnimationMode.Flow}" />
+                            <ComboBoxItem Content="Pulse" Tag="{x:Static s:AnimationMode.Pulse}" />
+                            <ComboBoxItem Content="Rainbow" Tag="{x:Static s:AnimationMode.Rainbow}" />
+                            <ComboBoxItem Content="Music Reactive" Tag="{x:Static s:AnimationMode.MusicReactive}" />
+                        </ComboBox>
+                    </c:SettingRow>
+
+                    <c:SliderRow Header="Speed"
+                                 LowLabel="Slow" HighLabel="Fast"
+                                 Minimum="0" Maximum="1"
+                                 Value="{Binding AnimationSpeed, Mode=TwoWay}" />
+
+                    <StackPanel Margin="0">
+                        <TextBlock Text="When the music stops" Style="{StaticResource Text.Body}" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Margin="0,3,0,0"
+                                   Text="Silence should not look like a crash. Lumn eases into whichever of these you pick." />
+
+                        <ItemsControl Style="{StaticResource SegmentGroup}" HorizontalAlignment="Left"
+                                      Margin="0,12,0,0">
+                            <RadioButton Style="{StaticResource SegmentItem}" GroupName="Idle" Content="Keep glowing"
+                                         IsChecked="{Binding IdleBehavior, Mode=TwoWay,
+                                                     Converter={StaticResource EnumToBool},
+                                                     ConverterParameter=KeepGlowing}" />
+                            <RadioButton Style="{StaticResource SegmentItem}" GroupName="Idle" Content="Fade out"
+                                         IsChecked="{Binding IdleBehavior, Mode=TwoWay,
+                                                     Converter={StaticResource EnumToBool},
+                                                     ConverterParameter=FadeOut}" />
+                            <RadioButton Style="{StaticResource SegmentItem}" GroupName="Idle" Content="Breathe"
+                                         IsChecked="{Binding IdleBehavior, Mode=TwoWay,
+                                                     Converter={StaticResource EnumToBool},
+                                                     ConverterParameter=IdleAnimation}" />
+                            <RadioButton Style="{StaticResource SegmentItem}" GroupName="Idle" Content="Turn off"
+                                         IsChecked="{Binding IdleBehavior, Mode=TwoWay,
+                                                     Converter={StaticResource EnumToBool},
+                                                     ConverterParameter=Disable}" />
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -58,6 +58,13 @@ public sealed class LightingEngine
     /// </summary>
     public float TargetMasterIntensity { get; set; } = 1f;
 
+    /// <summary>
+    /// The master multiplier actually applied on the last frame, after easing. The settings
+    /// preview divides it back out so that opening settings while paused still shows what
+    /// the light looks like, rather than an alarming black rectangle.
+    /// </summary>
+    public float LastMasterIntensity { get; private set; } = 1f;
+
     /// <summary>Advances all animation state and produces the frame to draw.</summary>
     public LightingFrame Advance(
         LumnSettings settings,
@@ -227,6 +234,7 @@ public sealed class LightingEngine
 
         // -- Master (pause / fullscreen / tray toggle) --------------------------------------
         var master = _masterIntensity.Update(Math.Clamp(TargetMasterIntensity, 0f, 1f), deltaSeconds);
+        LastMasterIntensity = master;
         intensity *= master;
 
         NeedsContinuousRendering = ComputeNeedsRendering(

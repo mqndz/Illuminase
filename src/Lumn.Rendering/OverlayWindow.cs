@@ -56,7 +56,9 @@ public sealed class OverlayWindow : IDisposable
                 WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW |
                 WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                 ClassName,
-                "Lumn",
+                // No title: a titled tool window still shows up as the process
+                // MainWindowHandle, which confuses anything looking for the settings window.
+                null,
                 WS_POPUP,
                 b.X, b.Y, b.Width, b.Height,
                 nint.Zero, nint.Zero, GetModuleHandleW(null), nint.Zero);

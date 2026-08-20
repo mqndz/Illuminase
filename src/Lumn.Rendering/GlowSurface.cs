@@ -43,6 +43,7 @@ public sealed class GlowSurface : IDisposable
     private int _height;
     private int _geometryThicknessPx = -1;
     private bool _disposed;
+    private Color4 _clearColor = new(0f, 0f, 0f, 0f);
 
     public int Width => _width;
     public int Height => _height;
@@ -63,12 +64,26 @@ public sealed class GlowSurface : IDisposable
     /// <summary>
     /// Creates a surface for a window, or null if the GPU resources could not be created.
     /// Null rather than an exception: a monitor disconnecting mid-creation is routine.
+    ///
+    /// <paramref name="opaqueBackground"/> makes the surface clear to a solid dark panel
+    /// colour instead of transparent. The display overlay must stay transparent so the
+    /// desktop shows through, but the settings preview must not: an HwndHost child window is
+    /// an airspace hole that WPF cannot paint behind, so a transparent preview would reveal
+    /// whatever pixels happened to be in the framebuffer underneath it.
     /// </summary>
-    public static GlowSurface? Create(GraphicsDevice gfx, nint hwnd, int width, int height, bool topmost)
+    public static GlowSurface? Create(
+        GraphicsDevice gfx, nint hwnd, int width, int height, bool topmost, bool opaqueBackground = false)
     {
         var surface = new GlowSurface(gfx, hwnd);
         try
         {
+            if (opaqueBackground)
+            {
+                // Matches the panel colour used around the preview, so the surface reads as
+                // a switched-off display rather than a hole in the UI.
+                surface._clearColor = new Color4(0.031f, 0.031f, 0.043f, 1f);
+            }
+
             surface.Initialise(width, height, topmost);
             return surface;
         }
@@ -200,9 +215,10 @@ public sealed class GlowSurface : IDisposable
             ctx.RSSetViewport(new Viewport(0, 0, _width, _height, 0f, 1f));
             ctx.RSSetState(_gfx.RasterizerState);
 
-            // Transparent clear. Everything the shader does not cover stays fully
-            // transparent, which is the untouched centre of the display.
-            ctx.ClearRenderTargetView(_renderTarget, new Color4(0f, 0f, 0f, 0f));
+            // Everything the shader does not cover keeps the clear value. For the overlay
+            // that is fully transparent - the untouched centre of the display. For the
+            // preview it is an opaque panel colour; see Create.
+            ctx.ClearRenderTargetView(_renderTarget, _clearColor);
 
             ctx.IASetInputLayout(_gfx.InputLayout);
             ctx.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
@@ -212,10 +228,9 @@ public sealed class GlowSurface : IDisposable
             ctx.PSSetShader(_gfx.PixelShader);
             ctx.PSSetConstantBuffer(0, _gfx.ConstantBuffer);
 
-            // No blend state is set, so blending is disabled. The four quads tile the band
-            // exactly without overlapping, so there is nothing to blend against and the
-            // shader can write its premultiplied result straight out.
-            ctx.OMSetBlendState(null);
+            // Premultiplied source-over. See GraphicsDevice.PremultipliedBlend for why this
+            // is required even though the perimeter quads never overlap each other.
+            ctx.OMSetBlendState(_gfx.PremultipliedBlend);
 
             ctx.Draw(VertexCount, 0);
 

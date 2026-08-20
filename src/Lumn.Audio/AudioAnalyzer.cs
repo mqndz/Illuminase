@@ -178,6 +178,26 @@ public sealed class AudioAnalyzer : IDisposable
             BeatIntensity = beatValue,
             HasSignal = !settledSilent,
         };
+
+        ReportSignalTransition(!settledSilent);
+    }
+
+    private bool _reportedHasSignal;
+
+    /// <summary>
+    /// Logs when Lumn starts or stops hearing audio. Only on the transition, so the log
+    /// stays readable - and this is the first thing worth knowing when someone reports that
+    /// music sync is not working.
+    /// </summary>
+    private void ReportSignalTransition(bool hasSignal)
+    {
+        if (hasSignal == _reportedHasSignal) return;
+
+        _reportedHasSignal = hasSignal;
+        Log.Info(hasSignal
+            ? $"Audio signal detected (level {_signal.Level:0.00}, bass {_signal.Bass:0.00}, " +
+              $"mid {_signal.Mid:0.00}, treble {_signal.Treble:0.00})."
+            : "Audio signal lost; entering idle.");
     }
 
     /// <summary>
@@ -199,6 +219,8 @@ public sealed class AudioAnalyzer : IDisposable
             BeatIntensity = _beatEnvelope.Update(0f, dtf),
             HasSignal = _silenceSeconds < SilenceHoldSeconds,
         };
+
+        ReportSignalTransition(_signal.HasSignal);
     }
 
     private float BandEnergy(float lowHz, float highHz, float binHz)

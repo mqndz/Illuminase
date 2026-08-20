@@ -59,6 +59,135 @@ public sealed class OverlayController : IDisposable
     /// <summary>Raised on the render thread when the device is lost and rebuilt.</summary>
     public event Action? DeviceRecreated;
 
+    // -- Live preview ---------------------------------------------------------------------
+    // The settings window hosts the same renderer in a child window. Requests arrive from
+    // the UI thread and are applied on the render thread, because the D3D context and the
+    // DirectComposition device both belong to it.
+
+    private readonly Lock _previewLock = new();
+    private nint _pendingPreviewHwnd;
+    private int _pendingPreviewWidth;
+    private int _pendingPreviewHeight;
+    private bool _previewAttachRequested;
+    private bool _previewDetachRequested;
+    private bool _previewResizeRequested;
+
+    private GlowSurface? _previewSurface;
+
+    /// <summary>
+    /// Attaches a preview surface to a child window owned by the settings UI.
+    /// Safe to call from the UI thread.
+    /// </summary>
+    public void AttachPreview(nint hwnd, int width, int height)
+    {
+        lock (_previewLock)
+        {
+            _pendingPreviewHwnd = hwnd;
+            _pendingPreviewWidth = width;
+            _pendingPreviewHeight = height;
+            _previewAttachRequested = true;
+            _previewDetachRequested = false;
+        }
+        _wake.Set();
+    }
+
+    public void ResizePreview(int width, int height)
+    {
+        lock (_previewLock)
+        {
+            _pendingPreviewWidth = width;
+            _pendingPreviewHeight = height;
+            _previewResizeRequested = true;
+        }
+        _wake.Set();
+    }
+
+    /// <summary>
+    /// Releases the preview surface. Must complete before the host destroys its window, or
+    /// the swapchain would outlive the HWND it composites into.
+    /// </summary>
+    public void DetachPreview()
+    {
+        lock (_previewLock)
+        {
+            _previewDetachRequested = true;
+            _previewAttachRequested = false;
+        }
+        _wake.Set();
+
+        // Give the render thread a moment to actually let go. A short bounded wait rather
+        // than a handshake: worst case the surface is torn down on the next frame anyway.
+        for (var i = 0; i < 20 && _previewSurface is not null; i++) Thread.Sleep(10);
+    }
+
+    /// <summary>
+    /// Applies any pending preview request. Called on the render thread only.
+    /// Returns true if the preview surface changed, so the caller knows to draw a frame.
+    /// </summary>
+    private bool ServicePreviewRequests()
+    {
+        nint hwnd;
+        int width, height;
+        bool attach, detach, resize;
+
+        lock (_previewLock)
+        {
+            hwnd = _pendingPreviewHwnd;
+            width = _pendingPreviewWidth;
+            height = _pendingPreviewHeight;
+            attach = _previewAttachRequested;
+            detach = _previewDetachRequested;
+            resize = _previewResizeRequested;
+
+            _previewAttachRequested = false;
+            _previewDetachRequested = false;
+            _previewResizeRequested = false;
+        }
+
+        if (detach)
+        {
+            _previewSurface?.Dispose();
+            _previewSurface = null;
+            return true;
+        }
+
+        if (attach && _gfx is not null && hwnd != nint.Zero)
+        {
+            _previewSurface?.Dispose();
+            _previewSurface = GlowSurface.Create(_gfx, hwnd, width, height, topmost: false, opaqueBackground: true);
+            return true;
+        }
+
+        if (resize && _previewSurface is not null)
+        {
+            _previewSurface.Resize(width, height);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Draws the settings preview.
+    ///
+    /// The master pause multiplier is divided back out, because the preview answers "what
+    /// do these settings look like", not "what is on screen right now". Someone opening
+    /// settings while the light is paused should still see their colours.
+    /// </summary>
+    private void RenderPreview(in LightingFrame frame, LumnSettings settings, bool onBattery)
+    {
+        if (_previewSurface is null || _gfx is null) return;
+
+        var master = Math.Max(_engine.LastMasterIntensity, 0.001f);
+        var previewFrame = frame with
+        {
+            Intensity = Math.Clamp(frame.Intensity / master, 0f, 1f),
+        };
+
+        _previewSurface.Render(previewFrame, 1);
+        _gfx.Commit();
+    }
+
     /// <summary>Adapter description once the device exists, for the About page.</summary>
     public string? AdapterName => _gfx?.AdapterName;
 
@@ -188,6 +317,9 @@ public sealed class OverlayController : IDisposable
 
                 PumpMessages();
 
+                var previewChanged = ServicePreviewRequests();
+                if (previewChanged) _idleFramePresented = false;
+
                 var nowTicks = clock.ElapsedTicks;
                 var dt = (float)((nowTicks - lastTicks) / (double)Stopwatch.Frequency);
                 lastTicks = nowTicks;
@@ -226,9 +358,15 @@ public sealed class OverlayController : IDisposable
                 if (lightingOff || (paused && fullyFaded))
                 {
                     SetTargetsVisible(false);
+
+                    // The preview must keep drawing even while the overlay is off. Someone
+                    // who opens settings to re-enable the light needs to see what they are
+                    // about to turn on, not a black rectangle.
+                    RenderPreview(frame, settings, onBattery);
+
                     MeasuredFps = 0;
                     framesInWindow = 0;
-                    _wake.WaitOne(250);
+                    _wake.WaitOne(_previewSurface is not null ? 33 : 250);
                     lastTicks = clock.ElapsedTicks;
                     fpsWindowStart = lastTicks;
                     continue;
@@ -275,6 +413,8 @@ public sealed class OverlayController : IDisposable
         }
 
         DisposeTargets();
+        _previewSurface?.Dispose();
+        _previewSurface = null;
         _gfx?.Dispose();
         _gfx = null;
         _stopped.Set();
@@ -289,7 +429,22 @@ public sealed class OverlayController : IDisposable
 
     private bool RenderOnce(in LightingFrame frame, LumnSettings settings, bool onBattery)
     {
-        if (_gfx is null || _targets.Count == 0) return true;
+        if (_gfx is null) return true;
+
+        // The preview is drawn even when there are no overlay targets, so a user with the
+        // lighting pointed at a disconnected monitor still gets a working settings page.
+        if (_previewSurface is not null)
+        {
+            var master = Math.Max(_engine.LastMasterIntensity, 0.001f);
+            _previewSurface.Render(
+                frame with { Intensity = Math.Clamp(frame.Intensity / master, 0f, 1f) }, 1);
+        }
+
+        if (_targets.Count == 0)
+        {
+            if (_previewSurface is not null) _gfx.Commit();
+            return true;
+        }
 
         var syncInterval = onBattery && settings.Performance.OptimizeForBattery ? 2 : 1;
         var ok = true;

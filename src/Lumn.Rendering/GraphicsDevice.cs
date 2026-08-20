@@ -34,6 +34,7 @@ public sealed class GraphicsDevice : IDisposable
     internal ID3D11PixelShader PixelShader { get; }
     internal ID3D11InputLayout InputLayout { get; }
     internal ID3D11RasterizerState RasterizerState { get; }
+    internal ID3D11BlendState PremultipliedBlend { get; }
     internal ID3D11Buffer ConstantBuffer { get; }
 
     /// <summary>True when the device fell back to the WARP software rasteriser.</summary>
@@ -137,6 +138,34 @@ public sealed class GraphicsDevice : IDisposable
             MultisampleEnable = false,
             AntialiasedLineEnable = false,
         });
+
+        // Standard "source-over" for premultiplied alpha: dst = src + dst * (1 - srcAlpha).
+        //
+        // Needed even though the four perimeter quads never overlap each other. Without
+        // blending the shader replaces the alpha channel wherever it draws, which punches
+        // translucent holes through the opaque background the settings preview clears to,
+        // and those holes then show whatever pixels happened to be underneath the airspace
+        // of the host window. Blending against the transparent clear the overlay uses gives
+        // an identical result, so one state serves both.
+        var blendDesc = new BlendDescription
+        {
+            AlphaToCoverageEnable = false,
+            IndependentBlendEnable = false,
+        };
+
+        blendDesc.RenderTarget[0] = new RenderTargetBlendDescription
+        {
+            BlendEnable = true,
+            SourceBlend = Blend.One,
+            DestinationBlend = Blend.InverseSourceAlpha,
+            BlendOperation = BlendOperation.Add,
+            SourceBlendAlpha = Blend.One,
+            DestinationBlendAlpha = Blend.InverseSourceAlpha,
+            BlendOperationAlpha = BlendOperation.Add,
+            RenderTargetWriteMask = ColorWriteEnable.All,
+        };
+
+        PremultipliedBlend = Device.CreateBlendState(blendDesc);
 
         var cbDesc = new BufferDescription
         {
@@ -253,6 +282,7 @@ public sealed class GraphicsDevice : IDisposable
         _disposed = true;
 
         ConstantBuffer?.Dispose();
+        PremultipliedBlend?.Dispose();
         RasterizerState?.Dispose();
         InputLayout?.Dispose();
         PixelShader?.Dispose();
