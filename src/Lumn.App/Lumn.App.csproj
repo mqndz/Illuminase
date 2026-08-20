@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Lumn.App</RootNamespace>
+    <AssemblyName>Lumn</AssemblyName>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\lumn.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Lumn.Core\Lumn.Core.csproj" />
+    <ProjectReference Include="..\Lumn.Rendering\Lumn.Rendering.csproj" />
+    <ProjectReference Include="..\Lumn.Audio\Lumn.Audio.csproj" />
+    <ProjectReference Include="..\Lumn.Media\Lumn.Media.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="..\..\assets\lumn.ico" Link="Assets\lumn.ico" />
+  </ItemGroup>
+</Project>

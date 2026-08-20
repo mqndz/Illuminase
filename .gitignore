@@ -1,0 +1,38 @@
+# Build output
+bin/
+obj/
+publish/
+artifacts/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userprefs
+*.sln.docstates
+
+# NuGet
+*.nupkg
+packages/
+!packages/build/
+
+# Velopack / installer output
+Releases/
+releases/
+
+# Runtime artefacts (never commit user data)
+logs/
+*.log
+cache/
+config.json
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
