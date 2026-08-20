@@ -1,0 +1,192 @@
+using System.Runtime.InteropServices;
+using Lumn.Core.Colors;
+using Lumn.Core.Settings;
+
+namespace Lumn.Rendering;
+
+/// <summary>
+/// Per-edge gain, used by Spectrum music-sync mode to send different frequency bands to
+/// different sides of the display: bass to the bottom, mids to the sides, treble to the top.
+/// A gain of 1 everywhere is the neutral, non-spectrum case.
+/// </summary>
+public readonly record struct EdgeGains(float Top, float Right, float Bottom, float Left)
+{
+    public static readonly EdgeGains Uniform = new(1f, 1f, 1f, 1f);
+
+    public EdgeGains Scaled(float k) => new(Top * k, Right * k, Bottom * k, Left * k);
+}
+
+/// <summary>
+/// Everything the renderer needs for one frame, fully resolved.
+///
+/// By the time a value reaches this struct every source of modulation has already been
+/// applied: user settings, animation, audio, battery scaling and idle fading. The renderer
+/// therefore contains no policy at all - it draws exactly what it is given, which keeps the
+/// interesting behaviour testable without a GPU.
+/// </summary>
+public readonly record struct LightingFrame
+{
+    /// <summary>First gradient stop, already eased toward its target.</summary>
+    public required RgbColor Primary { get; init; }
+
+    /// <summary>Second gradient stop. Ignored when <see cref="UseGradient"/> is false.</summary>
+    public required RgbColor Secondary { get; init; }
+
+    public required bool UseGradient { get; init; }
+
+    /// <summary>0..1. Share of the perimeter dominated by the primary colour.</summary>
+    public required float Balance { get; init; }
+
+    /// <summary>0..1. Drives opacity, falloff softness and reach together.</summary>
+    public required float Glow { get; init; }
+
+    /// <summary>0..1. Band depth, mapped to physical pixels against the short screen edge.</summary>
+    public required float Thickness { get; init; }
+
+    /// <summary>0..1 master multiplier from audio level, idle fading and pausing.</summary>
+    public required float Intensity { get; init; }
+
+    /// <summary>0..1. Rotates the gradient around the perimeter for Flow mode.</summary>
+    public required float FlowOffset { get; init; }
+
+    public required EdgeGains Edges { get; init; }
+
+    /// <summary>Seconds since the renderer started. Only used to animate the dither pattern.</summary>
+    public required float TimeSeconds { get; init; }
+
+    public required QualityLevel Quality { get; init; }
+
+    public static LightingFrame Neutral => new()
+    {
+        Primary = RgbColor.FromBytes(0x7C, 0x3A, 0xED),
+        Secondary = RgbColor.FromBytes(0x06, 0xB6, 0xD4),
+        UseGradient = true,
+        Balance = 0.6f,
+        Glow = 0.7f,
+        Thickness = 0.35f,
+        Intensity = 1f,
+        FlowOffset = 0f,
+        Edges = EdgeGains.Uniform,
+        TimeSeconds = 0f,
+        Quality = QualityLevel.Balanced,
+    };
+
+    /// <summary>
+    /// Maps the normalised thickness control to physical pixels.
+    ///
+    /// The curve is deliberately non-linear. The reference product describes a range from
+    /// "a whisper along the bezel" to "a wash that fills the whole room", and a linear
+    /// mapping would spend most of the slider travel in the wash region where a few pixels
+    /// either way are invisible, leaving no useful precision at the thin end where they are
+    /// very visible. An exponent of 1.8 gives the thin rim about half the slider.
+    /// </summary>
+    public static int ThicknessToPixels(float thickness01, int shortEdgePx)
+    {
+        var t = Math.Clamp(thickness01, 0f, 1f);
+        var maxPx = shortEdgePx * 0.34f;
+        var px = 4f + MathF.Pow(t, 1.8f) * (maxPx - 4f);
+        return (int)MathF.Round(Math.Clamp(px, 2f, shortEdgePx * 0.49f));
+    }
+}
+
+/// <summary>
+/// The GPU constant buffer, laid out to match the <c>GlowParams</c> cbuffer in Glow.hlsl
+/// exactly. Every float4 boundary is respected, so HLSL packing rules introduce no
+/// surprises; total size is 96 bytes.
+///
+/// If a field is added here it must be added in the same position in the shader.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+internal struct GlowConstants
+{
+    public float ResolutionX;
+    public float ResolutionY;
+    public float Thickness;
+    public float FalloffPower;
+
+    public float Intensity;
+    public float FlowOffset;
+    public float BalanceExponent;
+    public float Time;
+
+    public float PrimaryL;
+    public float PrimaryA;
+    public float PrimaryB;
+    public float PrimaryPad;
+
+    public float SecondaryL;
+    public float SecondaryA;
+    public float SecondaryB;
+    public float SecondaryPad;
+
+    public float EdgeTop;
+    public float EdgeRight;
+    public float EdgeBottom;
+    public float EdgeLeft;
+
+    public float DitherAmount;
+    public float UseGradient;
+    public float CornerBoost;
+    public float Pad;
+
+    /// <summary>
+    /// Translates the resolved frame into shader uniforms.
+    ///
+    /// The glow control is deliberately mapped onto three things at once - opacity,
+    /// falloff exponent and corner reach - because that is what reads as "more light"
+    /// rather than "more opaque". Mapping it to opacity alone produces a flat, stickered
+    /// look; mapping it to blur radius alone makes low settings invisible.
+    /// </summary>
+    public static GlowConstants From(in LightingFrame frame, int widthPx, int heightPx)
+    {
+        var glow = Math.Clamp(frame.Glow, 0f, 1f);
+        var shortEdge = Math.Min(widthPx, heightPx);
+
+        var primaryLab = Oklab.FromRgb(frame.Primary);
+        var secondaryLab = Oklab.FromRgb(frame.Secondary);
+
+        // Balance 0.5 is an even split. Converting to an exponent keeps the gradient smooth
+        // at every setting, which a hard split point would not.
+        var balance = Math.Clamp(frame.Balance, 0.05f, 0.95f);
+        var balanceExponent = balance / (1f - balance);
+
+        var dither = frame.Quality switch
+        {
+            QualityLevel.Low => 0f,
+            QualityLevel.High => 2.0f / 255f,
+            _ => 1.0f / 255f,
+        };
+
+        return new GlowConstants
+        {
+            ResolutionX = widthPx,
+            ResolutionY = heightPx,
+            Thickness = LightingFrame.ThicknessToPixels(frame.Thickness, shortEdge),
+            FalloffPower = Lerp(3.2f, 1.05f, glow),
+
+            Intensity = Lerp(0.18f, 1.0f, glow) * Math.Clamp(frame.Intensity, 0f, 1f),
+            FlowOffset = frame.FlowOffset,
+            BalanceExponent = balanceExponent,
+            Time = frame.TimeSeconds,
+
+            PrimaryL = primaryLab.L,
+            PrimaryA = primaryLab.A,
+            PrimaryB = primaryLab.B,
+
+            SecondaryL = secondaryLab.L,
+            SecondaryA = secondaryLab.A,
+            SecondaryB = secondaryLab.B,
+
+            EdgeTop = frame.Edges.Top,
+            EdgeRight = frame.Edges.Right,
+            EdgeBottom = frame.Edges.Bottom,
+            EdgeLeft = frame.Edges.Left,
+
+            DitherAmount = dither,
+            UseGradient = frame.UseGradient ? 1f : 0f,
+            CornerBoost = 0.15f + 0.35f * glow,
+        };
+    }
+
+    private static float Lerp(float a, float b, float t) => a + (b - a) * t;
+}

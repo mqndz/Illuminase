@@ -1,0 +1,436 @@
+using System.Diagnostics;
+using Lumn.Core;
+using Lumn.Core.Audio;
+using Lumn.Core.Displays;
+using Lumn.Core.Settings;
+using static Lumn.Rendering.Interop.NativeMethods;
+
+namespace Lumn.Rendering;
+
+/// <summary>
+/// Owns the render thread, the graphics device, and one overlay window plus surface per
+/// targeted display.
+///
+/// Frame pacing is driven by the swapchain frame-latency waitable object rather than a
+/// timer, so the loop blocks until the compositor is ready for the next frame and never
+/// spins. When nothing is animating it stops presenting altogether and waits on an event
+/// instead, which is what keeps idle cost near zero.
+/// </summary>
+public sealed class OverlayController : IDisposable
+{
+    private sealed class Target : IDisposable
+    {
+        public required OverlayWindow Window { get; init; }
+        public required GlowSurface Surface { get; init; }
+        public required string DeviceName { get; init; }
+        public int AppliedRegionThickness { get; set; } = -1;
+
+        public void Dispose()
+        {
+            Surface.Dispose();
+            Window.Dispose();
+        }
+    }
+
+    private readonly LightingEngine _engine = new();
+    private readonly List<Target> _targets = [];
+    private readonly Lock _stateLock = new();
+    private readonly AutoResetEvent _wake = new(false);
+    private readonly ManualResetEventSlim _stopped = new(false);
+
+    private Thread? _renderThread;
+    private GraphicsDevice? _gfx;
+    private volatile bool _running;
+    private volatile bool _rebuildRequested = true;
+
+    // Guarded by _stateLock.
+    private LumnSettings _settings = LumnSettings.Default;
+    private AudioSignal _audio = AudioSignal.Silent;
+    private IReadOnlyList<DisplayInfo> _displays = [];
+    private bool _onBattery;
+    private bool _paused;
+
+    /// <summary>Raised on the render thread when the device is lost and rebuilt.</summary>
+    public event Action? DeviceRecreated;
+
+    /// <summary>Adapter description once the device exists, for the About page.</summary>
+    public string? AdapterName => _gfx?.AdapterName;
+
+    public bool IsSoftwareRenderer => _gfx?.IsSoftwareRenderer ?? false;
+
+    /// <summary>Most recent measured frame rate, for the Performance page.</summary>
+    public double MeasuredFps { get; private set; }
+
+    public void Start()
+    {
+        if (_running) return;
+        _running = true;
+
+        _renderThread = new Thread(RenderLoop)
+        {
+            IsBackground = true,
+            Name = "Lumn.Render",
+            // Above normal so a busy foreground application cannot make the light stutter,
+            // but not time-critical: the light is never more important than the user's work.
+            Priority = ThreadPriority.AboveNormal,
+        };
+        _renderThread.SetApartmentState(ApartmentState.STA);
+        _renderThread.Start();
+    }
+
+    public void Stop()
+    {
+        if (!_running) return;
+        _running = false;
+        _wake.Set();
+        _stopped.Wait(TimeSpan.FromSeconds(3));
+    }
+
+    // -- State updates, callable from any thread ------------------------------------------
+
+    public void UpdateSettings(LumnSettings settings)
+    {
+        lock (_stateLock)
+        {
+            var displayChanged =
+                _settings.Display.Target != settings.Display.Target ||
+                _settings.Display.SelectedDeviceName != settings.Display.SelectedDeviceName;
+
+            var gpuChanged = _settings.Performance.GpuAcceleration != settings.Performance.GpuAcceleration;
+
+            _settings = settings;
+            if (displayChanged || gpuChanged) _rebuildRequested = true;
+        }
+        _wake.Set();
+    }
+
+    public void UpdateDisplays(IReadOnlyList<DisplayInfo> displays)
+    {
+        lock (_stateLock)
+        {
+            _displays = displays;
+            _rebuildRequested = true;
+        }
+        _wake.Set();
+    }
+
+    public void UpdateAudio(in AudioSignal signal)
+    {
+        lock (_stateLock) _audio = signal;
+        _wake.Set();
+    }
+
+    public void SetOnBattery(bool onBattery)
+    {
+        lock (_stateLock) _onBattery = onBattery;
+        _wake.Set();
+    }
+
+    /// <summary>
+    /// Pauses or resumes the lighting. Pausing fades to nothing over the master intensity
+    /// follower rather than cutting, and only stops rendering once the fade has finished.
+    /// </summary>
+    public void SetPaused(bool paused)
+    {
+        lock (_stateLock) _paused = paused;
+        _engine.TargetMasterIntensity = paused ? 0f : 1f;
+        _wake.Set();
+    }
+
+    // -- Render thread ---------------------------------------------------------------------
+
+    private void RenderLoop()
+    {
+        var clock = Stopwatch.StartNew();
+        var lastTicks = clock.ElapsedTicks;
+        var fpsWindowStart = lastTicks;
+        var framesInWindow = 0;
+        var topmostCheckAccumulator = 0f;
+
+        try
+        {
+            _gfx = CreateDevice();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not initialise the graphics device; lighting is unavailable.", ex);
+            _stopped.Set();
+            return;
+        }
+
+        while (_running)
+        {
+            try
+            {
+                LumnSettings settings;
+                AudioSignal audio;
+                bool onBattery, paused;
+
+                lock (_stateLock)
+                {
+                    settings = _settings;
+                    audio = _audio;
+                    onBattery = _onBattery;
+                    paused = _paused;
+                }
+
+                if (_rebuildRequested)
+                {
+                    _rebuildRequested = false;
+                    RebuildTargets(settings);
+                }
+
+                PumpMessages();
+
+                var nowTicks = clock.ElapsedTicks;
+                var dt = (float)((nowTicks - lastTicks) / (double)Stopwatch.Frequency);
+                lastTicks = nowTicks;
+
+                var frame = _engine.Advance(settings, audio, dt, onBattery);
+
+                var lightingOff = !settings.General.LightingEnabled;
+                var fullyFaded = frame.Intensity <= 0.001f;
+
+                // Nothing to draw and nothing in motion: sleep on the wake event instead of
+                // burning a frame. This is the idle path, and it is the reason a static glow
+                // costs approximately no CPU.
+                if (!_engine.NeedsContinuousRendering && !_rebuildRequested)
+                {
+                    if (lightingOff || (paused && fullyFaded))
+                        SetTargetsVisible(false);
+
+                    RenderOnce(frame, settings, onBattery);
+                    _wake.WaitOne(250);
+                    lastTicks = clock.ElapsedTicks;
+                    continue;
+                }
+
+                if (lightingOff || (paused && fullyFaded))
+                {
+                    SetTargetsVisible(false);
+                    _wake.WaitOne(250);
+                    lastTicks = clock.ElapsedTicks;
+                    continue;
+                }
+
+                SetTargetsVisible(true);
+
+                // Reassert topmost roughly once a second. Other applications setting
+                // themselves topmost can push the overlay down the z-order, and this is far
+                // cheaper than watching for foreground changes.
+                topmostCheckAccumulator += dt;
+                if (topmostCheckAccumulator >= 1.0f)
+                {
+                    topmostCheckAccumulator = 0f;
+                    foreach (var target in _targets) target.Window.RestoreTopmost();
+                }
+
+                if (!RenderOnce(frame, settings, onBattery))
+                {
+                    RecreateDevice();
+                    lastTicks = clock.ElapsedTicks;
+                    continue;
+                }
+
+                framesInWindow++;
+                var windowSeconds = (nowTicks - fpsWindowStart) / (double)Stopwatch.Frequency;
+                if (windowSeconds >= 1.0)
+                {
+                    MeasuredFps = framesInWindow / windowSeconds;
+                    framesInWindow = 0;
+                    fpsWindowStart = nowTicks;
+                }
+
+                WaitForNextFrame(settings, onBattery);
+            }
+            catch (Exception ex)
+            {
+                // A single bad frame must never take the application down. Back off briefly
+                // so a persistent fault cannot become a hot loop filling the log.
+                Log.Error("Unhandled error in the render loop; continuing.", ex);
+                Thread.Sleep(250);
+                lastTicks = clock.ElapsedTicks;
+            }
+        }
+
+        DisposeTargets();
+        _gfx?.Dispose();
+        _gfx = null;
+        _stopped.Set();
+    }
+
+    private GraphicsDevice CreateDevice()
+    {
+        bool preferHardware;
+        lock (_stateLock) preferHardware = _settings.Performance.GpuAcceleration;
+        return new GraphicsDevice(preferHardware);
+    }
+
+    private bool RenderOnce(in LightingFrame frame, LumnSettings settings, bool onBattery)
+    {
+        if (_gfx is null || _targets.Count == 0) return true;
+
+        var syncInterval = onBattery && settings.Performance.OptimizeForBattery ? 2 : 1;
+        var ok = true;
+
+        foreach (var target in _targets)
+        {
+            if (!target.Surface.Render(frame, syncInterval)) ok = false;
+
+            // Keep the window region in step with the band depth so the cut-out centre
+            // always matches what the shader draws.
+            var thicknessPx = LightingFrame.ThicknessToPixels(
+                frame.Thickness, Math.Min(target.Surface.Width, target.Surface.Height));
+
+            if (thicknessPx != target.AppliedRegionThickness)
+            {
+                target.Window.SetPerimeterRegion(thicknessPx);
+                target.AppliedRegionThickness = thicknessPx;
+            }
+        }
+
+        // One commit for all displays, so a multi-monitor update lands atomically instead of
+        // tearing across monitors.
+        _gfx.Commit();
+
+        if (_gfx.IsDeviceLost()) return false;
+        return ok;
+    }
+
+    /// <summary>
+    /// Blocks until the compositor is ready for another frame.
+    ///
+    /// The waitable object is the correct mechanism: it self-paces to the display refresh
+    /// with no timer, no polling and no spinning. The FPS limit is applied on top as an
+    /// additional sleep only when the user has asked for a rate below the refresh rate.
+    /// </summary>
+    private void WaitForNextFrame(LumnSettings settings, bool onBattery)
+    {
+        var target = _targets.FirstOrDefault();
+        var waitable = target?.Surface.FrameLatencyWaitableObject ?? nint.Zero;
+
+        var fpsLimit = onBattery && settings.Performance.OptimizeForBattery
+            ? settings.Performance.BatteryFpsLimit
+            : settings.Performance.FpsLimit;
+
+        if (waitable != nint.Zero)
+        {
+            WaitForSingleObject(waitable, 100);
+
+            // A cap below the refresh rate needs an extra sleep; above it, the waitable
+            // already provides the correct pacing on its own.
+            if (fpsLimit > 0 && fpsLimit < 240)
+            {
+                var extraMs = 1000.0 / fpsLimit - 1000.0 / 60.0;
+                if (extraMs > 1) Thread.Sleep((int)extraMs);
+            }
+        }
+        else
+        {
+            var ms = fpsLimit > 0 ? Math.Max(1, 1000 / fpsLimit) : 16;
+            Thread.Sleep(ms);
+        }
+    }
+
+    /// <summary>
+    /// Drains the message queue for the overlay windows.
+    ///
+    /// The windows are created on this thread, so this thread owns them and must pump. A
+    /// window whose thread never pumps is eventually treated as hung by the system, which
+    /// causes DWM to ghost it.
+    /// </summary>
+    private static void PumpMessages()
+    {
+        while (PeekMessageW(out var msg, nint.Zero, 0, 0, PM_REMOVE))
+        {
+            TranslateMessage(ref msg);
+            DispatchMessageW(ref msg);
+        }
+    }
+
+    private void RebuildTargets(LumnSettings settings)
+    {
+        DisposeTargets();
+
+        if (_gfx is null) return;
+
+        IReadOnlyList<DisplayInfo> displays;
+        lock (_stateLock) displays = _displays;
+
+        if (displays.Count == 0)
+        {
+            Log.Warn("No displays available; the overlay has nothing to cover.");
+            return;
+        }
+
+        var wanted = DisplayEnumerator.ResolveTargets(displays, settings.Display);
+
+        foreach (var display in wanted)
+        {
+            var window = OverlayWindow.Create(display);
+            if (window is null) continue;
+
+            var surface = GlowSurface.Create(
+                _gfx, window.Handle, display.Bounds.Width, display.Bounds.Height, topmost: true);
+
+            if (surface is null)
+            {
+                window.Dispose();
+                continue;
+            }
+
+            _targets.Add(new Target
+            {
+                Window = window,
+                Surface = surface,
+                DeviceName = display.DeviceName,
+            });
+        }
+
+        Log.Info($"Overlay rebuilt across {_targets.Count} display(s).");
+    }
+
+    private void SetTargetsVisible(bool visible)
+    {
+        foreach (var target in _targets) target.Window.SetVisible(visible);
+    }
+
+    private void RecreateDevice()
+    {
+        Log.Warn("Recreating the graphics device after device loss.");
+
+        DisposeTargets();
+        _gfx?.Dispose();
+        _gfx = null;
+
+        // A driver reset takes a moment to settle; retrying immediately usually fails again.
+        Thread.Sleep(500);
+
+        try
+        {
+            _gfx = CreateDevice();
+            _rebuildRequested = true;
+            _engine.Reset();
+            DeviceRecreated?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Failed to recreate the graphics device; retrying shortly.", ex);
+            Thread.Sleep(2000);
+            _rebuildRequested = true;
+        }
+    }
+
+    private void DisposeTargets()
+    {
+        foreach (var target in _targets) target.Dispose();
+        _targets.Clear();
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _wake.Dispose();
+        _stopped.Dispose();
+    }
+}
