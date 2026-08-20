@@ -45,7 +45,7 @@ On the development machine — an Intel Iris Xe integrated GPU driving 1920×120
 |---|---|---|
 | Idle (static light, music sync off) | **0.12%** | 144 MB |
 | Music reactive, audio playing, 60 fps | **0.54%** | 166 MB |
-| Settings window open, animating, live meters | 1.28% | 257 MB |
+| Settings window open, animating, live meters | 1.31% | 225 MB |
 
 The idle figure is the interesting one, and it is a design property rather than a tuning
 result: when nothing is animating the renderer stops presenting frames entirely and DWM keeps

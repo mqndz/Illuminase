@@ -99,16 +99,32 @@ WinForms) with:
 | Style | Why |
 |---|---|
 | `WS_EX_NOREDIRECTIONBITMAP` | Required for a DirectComposition swapchain. Removes the redirection surface entirely, so there is no CPU-side bitmap to maintain. |
+| `WS_EX_LAYERED` | Required for click-through. See below. |
 | `WS_EX_TRANSPARENT` | Hit-testing passes straight through — mouse and keyboard reach whatever is underneath. |
 | `WS_EX_NOACTIVATE` | The overlay never steals focus or appears in Alt-Tab. |
 | `WS_EX_TOOLWINDOW` | Keeps it out of the taskbar. |
 | `WS_EX_TOPMOST` | Sits above ordinary windows. |
 | `WS_POPUP` (no `WS_CAPTION`) | No chrome of any kind. |
 
-**`WS_EX_LAYERED` is deliberately absent.** Layered-window alpha and DirectComposition are two
-different compositing paths, and combining them makes DComp content unreliable — typically an
-invisible or fully opaque window, depending on the driver. The premultiplied composition
-swapchain already provides per-pixel alpha, so the layered path is neither needed nor wanted.
+**On `WS_EX_LAYERED`.** This document previously stated that the layered flag must be kept away
+from DirectComposition because the two are competing compositing paths. That was wrong, and it
+shipped a real bug: the overlay swallowed every click inside the glow band.
+
+`WS_EX_TRANSPARENT` alone is not sufficient, and neither is answering `WM_NCHITTEST` with
+`HTTRANSPARENT` — a harness confirmed the window procedure runs and returns `-1`, while clicks
+still failed to reach the window underneath at all five points probed around the perimeter.
+`WS_EX_LAYERED | WS_EX_TRANSPARENT` is the combination the window manager actually honours for
+cross-process pass-through.
+
+The compositing concern applies only to `UpdateLayeredWindow`, which Lumn never calls. A single
+`SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA)` marks the window opaque at the layered level
+— a layered window is not composited at all until its attributes have been set once — and leaves
+per-pixel alpha to the premultiplied DirectComposition swapchain. Verified by re-capturing the
+composited desktop after the change: the glow still renders.
+
+The overlay also opts out of Windows 11 corner rounding via `DWMWA_WINDOW_CORNER_PREFERENCE`.
+Without it DWM clips a small radius from each corner of a full-screen overlay, and the desktop
+showing through reads as a dark notch where two edges of the light meet.
 
 Positioned with `SetWindowPos(HWND_TOPMOST, …, SWP_NOACTIVATE)` to the **physical pixel bounds** of
 its monitor.

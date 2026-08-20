@@ -4,6 +4,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:views="clr-namespace:Lumn.App.Views"
         xmlns:pages="clr-namespace:Lumn.App.Views.Pages"
+        xmlns:controls="clr-namespace:Lumn.App.Views.Controls"
         xmlns:vm="clr-namespace:Lumn.App.ViewModels"
         Title="Lumn"
         Width="940" Height="660"

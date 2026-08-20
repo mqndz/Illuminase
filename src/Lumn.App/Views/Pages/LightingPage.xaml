@@ -100,19 +100,47 @@
 
             <TextBlock Text="SHAPE" Style="{StaticResource Text.SectionLabel}" />
             <Border Style="{StaticResource Card}" Margin="0,0,0,26">
-                <StackPanel>
-                    <c:SliderRow Header="Thickness"
-                                 Description="How far the light reaches in from the edge of the screen."
-                                 LowLabel="Thin" HighLabel="Thick"
-                                 Minimum="0" Maximum="1"
-                                 Value="{Binding Thickness, Mode=TwoWay}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                    <c:SliderRow Header="Glow" Margin="0"
-                                 Description="Brightness, softness and spread together."
-                                 LowLabel="Subtle" HighLabel="Strong"
-                                 Minimum="0" Maximum="1"
-                                 Value="{Binding Glow, Mode=TwoWay}" />
-                </StackPanel>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                        <c:SliderRow Header="Thickness"
+                                     Description="How far the light reaches in from the edge of the screen."
+                                     LowLabel="Thin" HighLabel="Thick"
+                                     Minimum="0" Maximum="1"
+                                     Value="{Binding Thickness, Mode=TwoWay}" />
+
+                        <c:SliderRow Header="Animation speed" Margin="0"
+                                     LowLabel="Slow" HighLabel="Fast"
+                                     Minimum="0" Maximum="1"
+                                     Value="{Binding AnimationSpeed, Mode=TwoWay}" />
+                    </StackPanel>
+
+                    <!-- Glow is a dial rather than a slider: the reference product calls it a
+                         glow dial, and it gives the page one genuinely tactile object. -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Glow" Style="{StaticResource Text.Body}"
+                                   HorizontalAlignment="Center" Margin="0,0,0,10" />
+
+                        <c:RotaryKnob x:Name="GlowKnob" Width="118" Height="118"
+                                      Minimum="0" Maximum="1"
+                                      Value="{Binding Glow, Mode=TwoWay}"
+                                      ToolTip="Drag up and down to adjust. Hold Shift for fine control." />
+
+                        <TextBlock Text="{Binding ElementName=GlowKnob, Path=ValueText}"
+                                   FontFamily="{StaticResource Font.Mono}"
+                                   FontSize="{StaticResource Font.Size.Body}"
+                                   Foreground="{StaticResource Brush.TextSecondary}"
+                                   HorizontalAlignment="Center" Margin="0,10,0,0" />
+
+                        <TextBlock Text="Subtle → Strong" Style="{StaticResource Text.Caption}"
+                                   Foreground="{StaticResource Brush.TextTertiary}"
+                                   HorizontalAlignment="Center" Margin="0,2,0,0" />
+                    </StackPanel>
+                </Grid>
             </Border>
 
             <!-- ==================== Animation ==================== -->
@@ -133,11 +161,6 @@
                             <ComboBoxItem Content="Music Reactive" Tag="{x:Static s:AnimationMode.MusicReactive}" />
                         </ComboBox>
                     </c:SettingRow>
-
-                    <c:SliderRow Header="Speed"
-                                 LowLabel="Slow" HighLabel="Fast"
-                                 Minimum="0" Maximum="1"
-                                 Value="{Binding AnimationSpeed, Mode=TwoWay}" />
 
                     <StackPanel Margin="0">
                         <TextBlock Text="When the music stops" Style="{StaticResource Text.Body}" />

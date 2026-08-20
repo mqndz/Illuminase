@@ -27,8 +27,9 @@ Iris Xe graphics driving a single 1920×1200 panel at 150% scaling.
 | Overlay window created and composited | ✅ Verified by DXGI Desktop Duplication capture of the composited desktop |
 | Glow actually visible | ✅ Sampled a 12 px strip inside each edge: top R119 G79 B234 (violet, matching `#7C3AED`), right R57 G167 B216 (cyan, matching `#06B6D4`) |
 | Gradient travels around the perimeter | ✅ Violet on the top and left transitioning to cyan on the right, with no seam at the wrap point |
-| Centre of the screen untouched | ✅ Centre 120×120 sample reads R22 G22 B22 — the unmodified desktop behind it |
-| Click-through | ✅ The terminal underneath stayed fully usable while the overlay was up |
+| Centre of the screen untouched | ✅ Centre 120×120 sample reads the unmodified desktop behind it |
+| **Click-through** | ✅ A harness places a target window under each edge, forces the overlay above it, then synthesises a click: **5 of 5 probes reach the window beneath**. Was 0 of 5 before the `WS_EX_LAYERED` fix. |
+| **Corners evenly lit** | ✅ Walking in from a corner along the top edge reads 141 → 100 with no dip. Corners sit ~14% brighter than mid-edge, which is what two contributing edges should look like. |
 | Frame pacing | ✅ Locked 60.0 fps against a 60 Hz panel |
 | Dirty-frame suppression | ✅ 60 fps while animating, **0 fps** on switching to Static — no frames presented at all |
 | Clean shutdown | ✅ No leaked windows or device warnings |
@@ -57,10 +58,34 @@ CPU averaged over the sampling window, normalised across 12 logical processors.
 |---|---|---|---|
 | Idle: tray only, static light, music sync off | **0.12%** | 144 MB | 100 MB |
 | Music reactive, audio playing, 60 fps | **0.54%** | 166 MB | 117 MB |
-| Idle breathing animation, no audio | 0.64% | 167 MB | — |
-| Settings window open, animating, live meters | 1.28% | 257 MB | 187 MB |
+| Tray only, default breathing animation | 0.75% | 165 MB | 119 MB |
+| Settings window open, animating, live meters | 1.31% | 225 MB | 162 MB |
 
 Working set held steady across a 35-second hold with no growth.
+
+### A rejected experiment
+
+A glassmorphic treatment was built and then removed. Frosted panels need something coloured
+behind them to refract, so it came with an animated aurora backdrop in the user's own lighting
+colours. Measured with the settings window open:
+
+| | CPU | Working set |
+|---|---|---|
+| Aurora and glass | 3.05% | 396 MB |
+| Neither | 1.57% | 246 MB |
+
+The aurora alone cost roughly 1.5% CPU and 150 MB. Caching the gradient brushes and throttling
+the redraw to 25 Hz changed nothing, because the cost was not the drawing: subscribing to
+`CompositionTarget.Rendering` forces WPF to run a full render pass every frame whether or not
+anything has changed, and that subscription was the expense.
+
+It was removed rather than optimised further. This is a utility whose entire proposition is that
+it costs nothing to leave running; more than doubling the cost of the settings window for a
+decorative backdrop is the wrong trade. Glass is deferred to the now-playing surface, where
+album art behind the panel gives it something to justify itself with.
+
+The tactile control treatment — recessed slider grooves, raised caps, the rotary Glow dial — was
+kept. Those are static gradients with no per-frame cost, and the numbers above include them.
 
 ### Application
 

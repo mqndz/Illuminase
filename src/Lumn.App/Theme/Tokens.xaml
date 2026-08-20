@@ -33,7 +33,46 @@
     <SolidColorBrush x:Key="Brush.StrokeStrong" Color="{StaticResource Color.StrokeStrong}" />
     <SolidColorBrush x:Key="Brush.Transparent" Color="Transparent" />
 
-    <!-- Translucent card fill, so the Mica backdrop shows through the chrome. -->
+    <!-- ==================== Depth ==================== -->
+    <!--
+        The tactile language for controls: surfaces that are cut into the panel, and caps
+        that stand proud of it.
+
+        WPF has no inner-shadow primitive, so a recess is faked the way a physical one reads -
+        dark fill, a darker line along the top inner edge where light does not reach, a
+        lighter one along the bottom where it catches. A raised cap is the same idea
+        inverted. Both are plain gradients, so they cost nothing per frame.
+    -->
+
+    <!-- Recessed surfaces: darker at the top, the inverse of a raised one. -->
+    <LinearGradientBrush x:Key="Brush.Recess" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#7A000000" Offset="0" />
+        <GradientStop Color="#3D000000" Offset="0.55" />
+        <GradientStop Color="#1A000000" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="Brush.RecessRim" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#66000000" Offset="0" />
+        <GradientStop Color="#1AFFFFFF" Offset="1" />
+    </LinearGradientBrush>
+
+    <!-- Raised caps: knobs, switch handles, button faces. -->
+    <LinearGradientBrush x:Key="Brush.Raised" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FFFAFAFC" Offset="0" />
+        <GradientStop Color="#FFE2E2E8" Offset="0.5" />
+        <GradientStop Color="#FFBFBFC9" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="Brush.RaisedDark" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FF34343E" Offset="0" />
+        <GradientStop Color="#FF24242C" Offset="0.55" />
+        <GradientStop Color="#FF1A1A20" Offset="1" />
+    </LinearGradientBrush>
+
+    <SolidColorBrush x:Key="Brush.BevelLight" Color="#40FFFFFF" />
+    <SolidColorBrush x:Key="Brush.BevelDark" Color="#59000000" />
+
+    <!-- Card fill. Opaque enough to hold text over the Mica backdrop. -->
     <SolidColorBrush x:Key="Brush.Card" Color="#FF16161C" Opacity="0.82" />
 
     <!-- ==================== Text ==================== -->
@@ -102,9 +141,22 @@
 
     <!-- ==================== Shadow ==================== -->
 
-    <DropShadowEffect x:Key="Shadow.Card" BlurRadius="28" ShadowDepth="6"
-                      Direction="270" Opacity="0.45" Color="#FF000000" />
+    <!--
+        One shadow depth for cards, one for popups, and nothing else. Every DropShadowEffect
+        is a separate render target and a blur pass; a dozen different depths would both
+        cost real frame time and destroy the sense that everything sits on one plane.
+    -->
+    <DropShadowEffect x:Key="Shadow.Card" BlurRadius="34" ShadowDepth="8"
+                      Direction="270" Opacity="0.5" Color="#FF000000" />
     <DropShadowEffect x:Key="Shadow.Popup" BlurRadius="40" ShadowDepth="10"
                       Direction="270" Opacity="0.6" Color="#FF000000" />
+
+    <!-- Contact shadow for small raised parts: knob caps, switch handles. Tight and dark,
+         which is what a thing resting just above a surface actually casts. -->
+    <DropShadowEffect x:Key="Shadow.Contact" BlurRadius="6" ShadowDepth="1.5"
+                      Direction="270" Opacity="0.55" Color="#FF000000" />
+
+    <DropShadowEffect x:Key="Shadow.ContactPressed" BlurRadius="3" ShadowDepth="0.5"
+                      Direction="270" Opacity="0.45" Color="#FF000000" />
 
 </ResourceDictionary>

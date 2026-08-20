@@ -78,12 +78,30 @@
 
     <!-- ==================== Card ==================== -->
 
+    <!--
+        A flat, opaque card.
+
+        A frosted-glass treatment was tried here and removed. It needed a coloured backdrop
+        behind it to refract, and that backdrop cost 1.5% CPU and about 100 MB on its own -
+        far too much for a settings window in a utility whose whole selling point is that it
+        is nearly free to leave running. Glass is deferred to the now-playing surface, where
+        there is album art behind it to justify the cost.
+    -->
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource Brush.Card}" />
         <Setter Property="BorderBrush" Value="{StaticResource Brush.Stroke}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource Radius.Large}" />
         <Setter Property="Padding" Value="{StaticResource Space.CardPadding}" />
+    </Style>
+
+    <!-- A panel sitting on top of a card: slightly recessed rather than raised. -->
+    <Style x:Key="CardInset" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Brush.Canvas}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.Stroke}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource Radius.Medium}" />
+        <Setter Property="Padding" Value="14,11" />
     </Style>
 
     <!-- ==================== Slider ==================== -->
@@ -97,9 +115,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
                     <Grid>
-                        <!-- Outer ring picks up the accent on hover; the inner dot is the
-                             grabbable mark. Scaling the whole thumb on hover gives the
-                             control a physical feel without moving anything. -->
+                        <!-- Accent halo, revealed on hover. -->
                         <Ellipse x:Name="Halo" Width="18" Height="18" Fill="{StaticResource Brush.Accent}"
                                  Opacity="0">
                             <Ellipse.RenderTransform>
@@ -107,12 +123,31 @@
                                                 ScaleX="1" ScaleY="1" />
                             </Ellipse.RenderTransform>
                         </Ellipse>
-                        <Ellipse x:Name="Knob" Width="14" Height="14" Fill="{StaticResource Brush.Text}"
-                                 HorizontalAlignment="Center" VerticalAlignment="Center">
+
+                        <!-- A raised cap, not a flat dot: a top-lit gradient, a bright rim
+                             along the upper edge, and a tight contact shadow. Those three
+                             together are what make it look liftable off the groove. -->
+                        <Ellipse x:Name="Knob" Width="16" Height="16"
+                                 Fill="{StaticResource Brush.Raised}"
+                                 Stroke="{StaticResource Brush.BevelDark}" StrokeThickness="0.5"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                                 Effect="{StaticResource Shadow.Contact}">
                             <Ellipse.RenderTransform>
-                                <ScaleTransform x:Name="KnobScale" CenterX="7" CenterY="7"
+                                <ScaleTransform x:Name="KnobScale" CenterX="8" CenterY="8"
                                                 ScaleX="1" ScaleY="1" />
                             </Ellipse.RenderTransform>
+                        </Ellipse>
+
+                        <!-- Off-centre specular highlight. -->
+                        <Ellipse Width="7" Height="5" HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" Margin="0,-4,0,0"
+                                 IsHitTestVisible="False">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#C0FFFFFF" Offset="0" />
+                                    <GradientStop Color="#00FFFFFF" Offset="1" />
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
                         </Ellipse>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -195,12 +230,32 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RepeatButton">
-                    <Border Height="4" CornerRadius="2" Background="{StaticResource Brush.AccentGradient}" />
+                    <!-- The filled part sits in the same channel, so it keeps the recessed
+                         geometry but glows from inside it. -->
+                    <Grid>
+                        <Border Height="6" CornerRadius="3" Background="{StaticResource Brush.AccentGradient}" />
+                        <Border Height="6" CornerRadius="3" BorderThickness="1">
+                            <Border.BorderBrush>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#4D000000" Offset="0" />
+                                    <GradientStop Color="#33FFFFFF" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.BorderBrush>
+                        </Border>
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
 
+    <!--
+        The unfilled part of the groove, drawn as a channel cut into the panel.
+
+        WPF has no inner-shadow primitive, so the recess is faked the way a physical one
+        actually reads: dark fill, a darker line along the top inner edge where the light
+        does not reach, and a light line along the bottom edge where it catches. Two
+        one-pixel borders and a gradient, which costs nothing compared to an effect.
+    -->
     <Style x:Key="SliderTrackStyle" TargetType="RepeatButton">
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="Focusable" Value="False" />
@@ -208,7 +263,10 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RepeatButton">
-                    <Border Height="4" CornerRadius="2" Background="{StaticResource Brush.StrokeStrong}" />
+                    <Border Height="6" CornerRadius="3"
+                            Background="{StaticResource Brush.Recess}"
+                            BorderBrush="{StaticResource Brush.RecessRim}"
+                            BorderThickness="1" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -264,17 +322,46 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid>
+                        <!-- A channel cut into the panel, same recess language as the
+                             slider groove. -->
                         <Border x:Name="TrackOff" CornerRadius="12"
-                                Background="{StaticResource Brush.SurfaceHover}"
-                                BorderBrush="{StaticResource Brush.StrokeStrong}" BorderThickness="1" />
+                                Background="{StaticResource Brush.Recess}"
+                                BorderBrush="{StaticResource Brush.RecessRim}" BorderThickness="1" />
+
+                        <!-- When on, the accent glows from inside the channel rather than
+                             simply recolouring it. -->
                         <Border x:Name="TrackOn" CornerRadius="12" Opacity="0"
                                 Background="{StaticResource Brush.AccentGradient}" />
-                        <Ellipse x:Name="Knob" Width="18" Height="18" Fill="{StaticResource Brush.Text}"
-                                 HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0">
-                            <Ellipse.RenderTransform>
+                        <Border x:Name="TrackOnRim" CornerRadius="12" Opacity="0" BorderThickness="1">
+                            <Border.BorderBrush>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#59000000" Offset="0" />
+                                    <GradientStop Color="#40FFFFFF" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.BorderBrush>
+                        </Border>
+
+                        <!-- The handle: a raised cap with a bevel and a contact shadow. -->
+                        <Grid HorizontalAlignment="Left" VerticalAlignment="Center"
+                              Width="18" Height="18" Margin="3,0,0,0">
+                            <Grid.RenderTransform>
                                 <TranslateTransform x:Name="KnobShift" X="0" />
-                            </Ellipse.RenderTransform>
-                        </Ellipse>
+                            </Grid.RenderTransform>
+
+                            <Ellipse Fill="{StaticResource Brush.Raised}"
+                                     Stroke="{StaticResource Brush.BevelDark}" StrokeThickness="0.5"
+                                     Effect="{StaticResource Shadow.Contact}" />
+
+                            <Ellipse Width="8" Height="6" VerticalAlignment="Top" Margin="0,2.5,0,0"
+                                     HorizontalAlignment="Center">
+                                <Ellipse.Fill>
+                                    <RadialGradientBrush>
+                                        <GradientStop Color="#B3FFFFFF" Offset="0" />
+                                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                                    </RadialGradientBrush>
+                                </Ellipse.Fill>
+                            </Ellipse>
+                        </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
@@ -286,6 +373,9 @@
                                                          Duration="{StaticResource Motion.Fast}"
                                                          EasingFunction="{StaticResource Ease.Out}" />
                                         <DoubleAnimation Storyboard.TargetName="TrackOn"
+                                                         Storyboard.TargetProperty="Opacity" To="1"
+                                                         Duration="{StaticResource Motion.Fast}" />
+                                        <DoubleAnimation Storyboard.TargetName="TrackOnRim"
                                                          Storyboard.TargetProperty="Opacity" To="1"
                                                          Duration="{StaticResource Motion.Fast}" />
                                     </Storyboard>
@@ -301,13 +391,16 @@
                                         <DoubleAnimation Storyboard.TargetName="TrackOn"
                                                          Storyboard.TargetProperty="Opacity" To="0"
                                                          Duration="{StaticResource Motion.Fast}" />
+                                        <DoubleAnimation Storyboard.TargetName="TrackOnRim"
+                                                         Storyboard.TargetProperty="Opacity" To="0"
+                                                         Duration="{StaticResource Motion.Fast}" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="TrackOff" Property="Background"
-                                    Value="{StaticResource Brush.SurfacePressed}" />
+                            <Setter TargetName="TrackOff" Property="BorderBrush"
+                                    Value="{StaticResource Brush.StrokeStrong}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.35" />
@@ -332,19 +425,30 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
+                    <!-- Raised at rest: light along the top edge, dark along the bottom.
+                         Pressing inverts the gradient and drops the highlight, so the face
+                         genuinely appears to sink rather than merely change colour. -->
                     <Border x:Name="Bg" CornerRadius="{StaticResource Radius.Medium}"
-                            Background="{StaticResource Brush.SurfaceRaised}"
+                            Background="{StaticResource Brush.RaisedDark}"
                             BorderBrush="{StaticResource Brush.Stroke}" BorderThickness="1"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <ContentPresenter x:Name="Face"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{StaticResource Brush.SurfaceHover}" />
-                            <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Brush.StrokeStrong}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Brush.SurfacePressed}" />
+                            <Setter TargetName="Bg" Property="Background" Value="{StaticResource Brush.Recess}" />
+                            <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Brush.RecessRim}" />
+                            <!-- One device-independent unit of travel: enough to feel, small
+                                 enough not to reflow anything around it. -->
+                            <Setter TargetName="Face" Property="RenderTransform">
+                                <Setter.Value>
+                                    <TranslateTransform Y="1" />
+                                </Setter.Value>
+                            </Setter>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Bg" Property="Opacity" Value="0.4" />
