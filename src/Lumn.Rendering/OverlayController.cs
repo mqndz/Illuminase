@@ -91,6 +91,19 @@ public sealed class OverlayController : IDisposable
         _wake.Set();
     }
 
+    /// <summary>
+    /// Gates preview rendering on whether it is actually on screen. Collapsing the Lighting
+    /// page leaves the surface attached, and drawing into a hidden surface every frame is
+    /// pure waste for as long as the settings window stays open.
+    /// </summary>
+    public void SetPreviewVisible(bool visible)
+    {
+        _previewVisible = visible;
+        _wake.Set();
+    }
+
+    private volatile bool _previewVisible = true;
+
     public void ResizePreview(int width, int height)
     {
         lock (_previewLock)
@@ -176,7 +189,7 @@ public sealed class OverlayController : IDisposable
     /// </summary>
     private void RenderPreview(in LightingFrame frame, LumnSettings settings, bool onBattery)
     {
-        if (_previewSurface is null || _gfx is null) return;
+        if (_previewSurface is null || _gfx is null || !_previewVisible) return;
 
         var master = Math.Max(_engine.LastMasterIntensity, 0.001f);
         var previewFrame = frame with
@@ -432,17 +445,20 @@ public sealed class OverlayController : IDisposable
         if (_gfx is null) return true;
 
         // The preview is drawn even when there are no overlay targets, so a user with the
-        // lighting pointed at a disconnected monitor still gets a working settings page.
-        if (_previewSurface is not null)
+        // lighting pointed at a disconnected monitor still gets a working settings page -
+        // but only when it is actually on screen.
+        var drewPreview = false;
+        if (_previewSurface is not null && _previewVisible)
         {
             var master = Math.Max(_engine.LastMasterIntensity, 0.001f);
             _previewSurface.Render(
                 frame with { Intensity = Math.Clamp(frame.Intensity / master, 0f, 1f) }, 1);
+            drewPreview = true;
         }
 
         if (_targets.Count == 0)
         {
-            if (_previewSurface is not null) _gfx.Commit();
+            if (drewPreview) _gfx.Commit();
             return true;
         }
 

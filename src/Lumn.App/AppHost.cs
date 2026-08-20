@@ -582,6 +582,8 @@ public sealed class AppHost : IDisposable
                 _controller.ResizePreview(w, h);
             lightingPage.PreviewSurface.SurfaceReleasing += () =>
                 _controller.DetachPreview();
+            lightingPage.PreviewSurface.SurfaceVisibilityChanged += visible =>
+                _controller.SetPreviewVisible(visible);
         }
 
         _window.Show();

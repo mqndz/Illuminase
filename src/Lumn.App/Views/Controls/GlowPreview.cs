@@ -79,6 +79,20 @@ public sealed class GlowPreview : HwndHost
     /// <summary>Raised when the preview is resized, in physical pixels.</summary>
     public event Action<int, int>? SurfaceResized;
 
+    /// <summary>
+    /// Raised when the preview becomes visible or hidden.
+    ///
+    /// Switching away from the Lighting page only collapses it - the surface stays attached -
+    /// so without this the renderer keeps drawing a preview nobody can see, for as long as
+    /// the settings window is open.
+    /// </summary>
+    public event Action<bool>? SurfaceVisibilityChanged;
+
+    public GlowPreview()
+    {
+        IsVisibleChanged += (_, e) => SurfaceVisibilityChanged?.Invoke((bool)e.NewValue);
+    }
+
     protected override HandleRef BuildWindowCore(HandleRef hwndParent)
     {
         EnsureClassRegistered();

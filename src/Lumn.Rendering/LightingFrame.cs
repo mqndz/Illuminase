@@ -82,10 +82,19 @@ public readonly record struct LightingFrame
     /// </summary>
     public static int ThicknessToPixels(float thickness01, int shortEdgePx)
     {
+        // The upper bound has to be computed before it is used as a clamp maximum, and the
+        // lower bound folded under it. A surface can legitimately be a couple of pixels for
+        // a frame - the settings preview is created at 1x1 and only sized once layout runs -
+        // and Math.Clamp throws outright when its minimum exceeds its maximum. That was
+        // firing on every frame until the preview got its real size.
+        var upper = MathF.Max(shortEdgePx * 0.49f, 1f);
+        var lower = MathF.Min(2f, upper);
+
         var t = Math.Clamp(thickness01, 0f, 1f);
         var maxPx = shortEdgePx * 0.34f;
         var px = 4f + MathF.Pow(t, 1.8f) * (maxPx - 4f);
-        return (int)MathF.Round(Math.Clamp(px, 2f, shortEdgePx * 0.49f));
+
+        return (int)MathF.Round(Math.Clamp(px, lower, upper));
     }
 }
 

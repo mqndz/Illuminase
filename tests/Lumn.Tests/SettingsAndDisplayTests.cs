@@ -309,6 +309,24 @@ public class ThicknessMappingTests
             $"Midpoint {atHalf}px should be well under 40% of maximum {atMax}px");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void Survives_a_degenerate_surface(int shortEdge)
+    {
+        // The settings preview is created at 1x1 and only sized once layout runs, so the
+        // renderer really does ask for a thickness against a one-pixel edge. This used to
+        // throw from Math.Clamp - minimum greater than maximum - on every frame until the
+        // preview got its real size.
+        for (var t = 0f; t <= 1f; t += 0.25f)
+        {
+            var px = LightingFrame.ThicknessToPixels(t, shortEdge);
+            Assert.True(px >= 0, $"Negative thickness {px} at shortEdge={shortEdge}, t={t}");
+        }
+    }
+
     [Fact]
     public void Clamps_out_of_range_input()
     {
