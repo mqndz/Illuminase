@@ -41,6 +41,18 @@ public sealed class BeatDetector
     public float LastThreshold { get; private set; }
 
     /// <summary>
+    /// How hard the last accepted onset hit, 0..1. Zero on every frame that is not an onset.
+    ///
+    /// The boolean return of <see cref="Process"/> answers "was there a beat"; a visualiser
+    /// also needs "how big". Measuring that as flux relative to the adaptive threshold rather
+    /// than as absolute flux keeps it self-calibrating in the same way the detection is: a
+    /// kick that only just clears the running baseline reads low whatever the mastering
+    /// level, and a drop that buries it reads high. The 1.5 divisor puts a typical strong
+    /// percussive hit near the top of the range without clipping every hit to 1.
+    /// </summary>
+    public float LastStrength { get; private set; }
+
+    /// <summary>
     /// Share of the last frame's flux carried by its single largest bin. Low means a
     /// broadband rise (percussive); high means a few bins moved (tonal). Exposed for
     /// diagnostics and tests.
@@ -59,6 +71,10 @@ public sealed class BeatDetector
     public bool Process(ReadOnlySpan<float> magnitudes, double deltaSeconds)
     {
         _secondsSinceBeat += deltaSeconds;
+
+        // Cleared up front so every early return below reports "no onset, no strength"
+        // without each one having to remember to.
+        LastStrength = 0f;
 
         var count = Math.Min(magnitudes.Length, _previousMagnitudes.Length);
 
@@ -145,6 +161,7 @@ public sealed class BeatDetector
         if (_secondsSinceBeat < RefractorySeconds) return false;
 
         _secondsSinceBeat = 0;
+        LastStrength = Math.Clamp((flux / MathF.Max(threshold, 1e-9f) - 1f) / 1.5f, 0f, 1f);
         return true;
     }
 
@@ -174,5 +191,6 @@ public sealed class BeatDetector
         _secondsSinceBeat = RefractorySeconds;
         _primed = false;
         LastConcentration = 0f;
+        LastStrength = 0f;
     }
 }

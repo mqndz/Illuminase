@@ -13,6 +13,8 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Theme/Tokens.xaml" />
+                <ResourceDictionary Source="Theme/Materials.xaml" />
+                <ResourceDictionary Source="Theme/Motion.xaml" />
                 <ResourceDictionary Source="Theme/Controls.xaml" />
                 <ResourceDictionary Source="Theme/Rows.xaml" />
                 <ResourceDictionary Source="TrayIcon.xaml" />

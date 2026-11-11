@@ -33,6 +33,38 @@ public readonly record struct AudioSignal
     public float BeatIntensity { get; init; }
 
     /// <summary>
+    /// Overall intensity of the current passage of music, 0..1, changing over seconds rather
+    /// than beats. Quiet verse low, chorus high. See MusicalDynamics.
+    /// </summary>
+    public float SectionEnergy { get; init; }
+
+    /// <summary>
+    /// Accumulated energy of the current musical phrase, 0..1. Repeated onsets close
+    /// together build it toward a peak; it then releases smoothly. This is what lets the
+    /// visualiser respond to a run of hits as one gesture instead of three separate flashes.
+    /// </summary>
+    public float PhraseEnergy { get; init; }
+
+    /// <summary>Strength of the most recent onset, 0..1, held until the next one.</summary>
+    public float TransientStrength { get; init; }
+
+    /// <summary>
+    /// Incremented once per detected onset. Consumers spawn a visual impact when this
+    /// changes, which is what makes them immune to sampling this struct at a rate that does
+    /// not divide evenly into the analysis rate.
+    /// </summary>
+    public int TransientSequence { get; init; }
+
+    /// <summary>
+    /// Treble with a much shorter release than <see cref="Treble"/>, for fine detail that
+    /// has to stop the instant the sound does.
+    /// </summary>
+    public float Sparkle { get; init; }
+
+    /// <summary>Where the weight of the spectrum sits, 0 dark to 1 bright, on a log scale.</summary>
+    public float SpectralCentroid { get; init; }
+
+    /// <summary>
     /// False when nothing is playing - either genuine silence, no render stream at all, or
     /// no audio device. The lighting engine uses this to decide when to go idle, and it
     /// must not distinguish between those causes: all three mean "no music".
@@ -46,6 +78,12 @@ public readonly record struct AudioSignal
         Mid = 0f,
         Treble = 0f,
         BeatIntensity = 0f,
+        SectionEnergy = 0f,
+        PhraseEnergy = 0f,
+        TransientStrength = 0f,
+        TransientSequence = 0,
+        Sparkle = 0f,
+        SpectralCentroid = 0.5f,
         HasSignal = false,
     };
 }

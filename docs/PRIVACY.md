@@ -11,6 +11,7 @@ importantly, what it cannot touch.
 | **Display topology** | Monitor names, resolutions, refresh rates and DPI, so the overlay can be positioned correctly. |
 | **Power state** | Whether you are on mains or battery, and the battery percentage, for the battery optimisations. |
 | **Foreground window geometry** | The class name, owning process name and rectangle of the foreground window, only to decide whether a fullscreen app is running. Window *contents* are never read. |
+| **Now-playing metadata** | Title, artist, album, playback state and artwork, from whatever app currently owns the Windows System Media Transport Controls session (Spotify, a browser, etc.), via the built-in `Windows.Media.Control` API. This is an OS-level broadcast every SMTC-registered app already publishes to the system - Lumn does not integrate with Spotify or any other player specifically, needs no login, and makes no network request to get it. Album-art colours are extracted from the artwork bytes locally and are never written to disk. |
 
 ## What Lumn cannot do
 
@@ -39,9 +40,9 @@ Everything under `%APPDATA%\Lumn\`:
 | Path | Contents |
 |---|---|
 | `config.json` | Your settings. Colours, sliders, chosen display, performance options. |
-| `profiles/` | Named profiles, once implemented. |
+| `profiles/` | Named profiles - the same settings, saved under a name so you can switch between them. |
 | `logs/` | A rolling log — 3 files, 2 MB each. Diagnostics only: device names, resolutions, errors. No audio, no window titles, no personal data. |
-| `cache/` | Reserved for album-art colour caching in a later phase. |
+| `cache/` | Unused. Album-art colours are kept in memory only, for as long as a track is playing, and are never written to disk. |
 
 One registry value, only if you turn on "Start with Windows":
 

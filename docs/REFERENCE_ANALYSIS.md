@@ -87,7 +87,7 @@ specifically for Windows?"* — not how to port Mac behaviour. Mapping:
 | macOS system-audio capture permission (needs a driver or ScreenCaptureKit consent) | **WASAPI loopback** on the default render endpoint | No permission prompt, no driver, no admin rights required. A genuine Windows advantage over the original. |
 | `NSScreen` / Retina display model | `EnumDisplayMonitors` + Per-Monitor-V2 DPI awareness, all geometry in **physical pixels** | Windows mixes logical and physical coordinates; the original does not have this problem. |
 | Notch compatibility | **Not applicable — omitted** | No Windows laptop class has a menu-bar-occluding notch in the way MacBooks do. Shipping a control for it would be a fake feature (§32). |
-| Lock-screen now-playing card | **Optional floating now-playing window** (Phase 6) | Windows exposes no lock-screen surface to third-party applications. A hard platform limitation, documented rather than faked. |
+| Lock-screen now-playing card | **Optional floating now-playing window** (Music > Show now-playing card) | Windows exposes no lock-screen surface to third-party applications. A hard platform limitation, documented rather than faked. |
 | Now-playing metadata (`MPNowPlayingInfoCenter`) | `GlobalSystemMediaTransportControlsSessionManager` (WinRT SMTC) | Coverage varies by player; see limitations. |
 | Sparkle auto-update | **Velopack** per-user installer + update feed | Closest Windows analogue: no admin rights, delta updates. |
 | Apple silicon requirement | x64 Windows 11 with any Direct3D 11 capable GPU | Includes integrated graphics, which drives the renderer design. |

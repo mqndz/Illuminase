@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Lumn.Core;
@@ -36,7 +37,37 @@ public partial class AboutPage : UserControl
     /// </summary>
     private void OnCheckForUpdates(object sender, RoutedEventArgs e)
         => ShowMessage("No update feed is configured in this build, so there is nothing to check against. " +
-                       "Updates will arrive once the app is distributed through an installer.");
+                       "Download and run a newer installer from the releases page to upgrade; your settings " +
+                       "and profiles are preserved.");
+
+    /// <summary>
+    /// Deletes everything Lumn has written and exits. A separate, explicit action from
+    /// uninstalling: the installer's own uninstaller deliberately leaves this folder alone
+    /// (see docs/PRIVACY.md), so this button is the "actually, remove it" path for anyone who
+    /// wants that.
+    /// </summary>
+    private void OnRemoveAllData(object sender, RoutedEventArgs e)
+    {
+        var result = MessageBox.Show(
+            "Delete every setting, profile and log Lumn has written, and quit? This cannot be undone.",
+            "Remove all Lumn data", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+
+        if (result != MessageBoxResult.OK) return;
+
+        try
+        {
+            if (Directory.Exists(LumnPaths.Root))
+                Directory.Delete(LumnPaths.Root, recursive: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Could not remove Lumn's data folder.", ex);
+            ShowMessage($"Could not remove everything: {ex.Message}");
+            return;
+        }
+
+        Application.Current.Shutdown();
+    }
 
     private void ShowMessage(string text)
     {

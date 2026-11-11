@@ -30,6 +30,27 @@ public static class WindowEffects
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_NOACTIVATE = 0x08000000;
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr", SetLastError = true)]
+    private static extern nint GetWindowLongPtr64(nint hwnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLong", SetLastError = true)]
+    private static extern int GetWindowLong32(nint hwnd, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr", SetLastError = true)]
+    private static extern nint SetWindowLongPtr64(nint hwnd, int index, nint value);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLong", SetLastError = true)]
+    private static extern int SetWindowLong32(nint hwnd, int index, int value);
+
+    private static nint GetWindowLongPtr(nint hwnd, int index)
+        => nint.Size == 8 ? GetWindowLongPtr64(hwnd, index) : GetWindowLong32(hwnd, index);
+
+    private static nint SetWindowLongPtr(nint hwnd, int index, nint value)
+        => nint.Size == 8 ? SetWindowLongPtr64(hwnd, index, value) : SetWindowLong32(hwnd, index, (int)value);
+
     /// <summary>
     /// Call after the window handle exists (from SourceInitialized or Loaded).
     ///
@@ -76,6 +97,33 @@ public static class WindowEffects
         catch (Exception ex)
         {
             Log.Warn("Could not apply the window backdrop.", ex);
+        }
+    }
+
+    /// <summary>
+    /// Sets WS_EX_NOACTIVATE on the window, the one piece of the hover-reveal notch that has
+    /// no first-class WPF property (ShowActivated only controls the very first Show()). This
+    /// is what stops a click on a transport button inside the revealed notch panel from
+    /// stealing foreground focus from whatever the user was working in - the same technique
+    /// Windows' own OSD-style flyouts use.
+    /// </summary>
+    public static void ApplyNoActivate(Window window)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == nint.Zero)
+            {
+                Log.Warn("ApplyNoActivate called before the window handle existed.");
+                return;
+            }
+
+            var exStyle = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtr(hwnd, GWL_EXSTYLE, exStyle | WS_EX_NOACTIVATE);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Could not apply WS_EX_NOACTIVATE.", ex);
         }
     }
 }

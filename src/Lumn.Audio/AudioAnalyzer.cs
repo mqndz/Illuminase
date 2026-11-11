@@ -39,6 +39,7 @@ public sealed class AudioAnalyzer : IDisposable
     private readonly SystemAudioCapture _capture;
     private readonly Fft _fft = new(FftSize);
     private readonly BeatDetector _beatDetector = new(FftSize / 2);
+    private readonly MusicalDynamics _dynamics = new();
 
     private readonly float[] _samples = new float[FftSize];
     private readonly float[] _magnitudes = new float[FftSize / 2];
@@ -103,6 +104,8 @@ public sealed class AudioAnalyzer : IDisposable
         _thread?.Join(TimeSpan.FromSeconds(2));
         _thread = null;
         _signal = AudioSignal.Silent;
+        _dynamics.Reset();
+        _beatDetector.Reset();
     }
 
     private void AnalysisLoop()
@@ -168,6 +171,15 @@ public sealed class AudioAnalyzer : IDisposable
         var beat = !settledSilent && _beatDetector.Process(_magnitudes, dt);
         var beatTarget = beat ? 1f : 0f;
 
+        // -- Musical dynamics ------------------------------------------------------------
+        // Fed the raw band values rather than the enveloped ones below: this layer applies
+        // its own time constants, and smoothing the same number twice only adds lag.
+        // Suppressed during settled silence for the same reason the beat detector is.
+        _dynamics.Update(
+            settledSilent ? 0f : NormaliseDb(rms, -58f, -8f),
+            settledSilent ? 0f : treble,
+            _magnitudes, binHz, beat, _beatDetector.LastStrength, dtf);
+
         // The beat envelope is driven to 1 on an onset and then allowed to fall. Feeding 0
         // on non-beat frames with a slow release gives the decaying pulse the renderer wants.
         var beatValue = _beatEnvelope.Update(beatTarget, dtf);
@@ -179,6 +191,12 @@ public sealed class AudioAnalyzer : IDisposable
             Mid = _midEnvelope.Update(mid, dtf),
             Treble = _trebleEnvelope.Update(treble, dtf),
             BeatIntensity = beatValue,
+            SectionEnergy = _dynamics.SectionEnergy,
+            PhraseEnergy = _dynamics.PhraseEnergy,
+            TransientStrength = _dynamics.TransientStrength,
+            TransientSequence = _dynamics.TransientSequence,
+            Sparkle = _dynamics.Sparkle,
+            SpectralCentroid = _dynamics.SpectralCentroid,
             HasSignal = !settledSilent,
         };
 
@@ -213,6 +231,9 @@ public sealed class AudioAnalyzer : IDisposable
         var dtf = (float)dt;
         _silenceSeconds += dt;
 
+        // No spectrum to hand it, so the centroid holds and everything else runs down.
+        _dynamics.Update(0f, 0f, [], 0f, false, 0f, dtf);
+
         _signal = new AudioSignal
         {
             Level = _levelEnvelope.Update(0f, dtf),
@@ -220,6 +241,12 @@ public sealed class AudioAnalyzer : IDisposable
             Mid = _midEnvelope.Update(0f, dtf),
             Treble = _trebleEnvelope.Update(0f, dtf),
             BeatIntensity = _beatEnvelope.Update(0f, dtf),
+            SectionEnergy = _dynamics.SectionEnergy,
+            PhraseEnergy = _dynamics.PhraseEnergy,
+            TransientStrength = _dynamics.TransientStrength,
+            TransientSequence = _dynamics.TransientSequence,
+            Sparkle = _dynamics.Sparkle,
+            SpectralCentroid = _dynamics.SpectralCentroid,
             HasSignal = _silenceSeconds < SilenceHoldSeconds,
         };
 

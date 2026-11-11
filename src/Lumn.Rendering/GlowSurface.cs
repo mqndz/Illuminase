@@ -41,7 +41,13 @@ public sealed class GlowSurface : IDisposable
 
     private int _width;
     private int _height;
-    private int _geometryThicknessPx = -1;
+    private int _geometryBandPx = -1;
+
+    /// <summary>
+    /// True once the field texture has been filled with zeroes, so a surface that is drawing
+    /// no field at all does not re-upload 1 KB of nothing on every frame.
+    /// </summary>
+    private bool _fieldCleared;
     private bool _disposed;
     private Color4 _clearColor = new(0f, 0f, 0f, 0f);
 
@@ -180,7 +186,7 @@ public sealed class GlowSurface : IDisposable
 
             // Geometry is expressed in normalised device coordinates derived from the pixel
             // size, so it has to be rebuilt whenever the size changes.
-            _geometryThicknessPx = -1;
+            _geometryBandPx = -1;
             return true;
         }
         catch (Exception ex)
@@ -206,8 +212,21 @@ public sealed class GlowSurface : IDisposable
             var constants = GlowConstants.From(frame, _width, _height);
             var thicknessPx = (int)constants.Thickness;
 
-            EnsureGeometry(thicknessPx);
+            // The quads have to be tall enough for the deepest displacement the field can
+            // ever ask for, because a pixel with no geometry under it cannot be shaded however
+            // much the shader would like to light it. The band is therefore built against the
+            // hard maximum rather than against the current displacement, so a peak does not
+            // trigger a geometry rebuild in the middle of the moment it is drawing.
+            //
+            // Nothing is paid for this when no field is active, and even with one the extra
+            // area is transparent wherever the displacement is small.
+            var bandPx = constants.DisplacementScale > 0f
+                ? (int)MathF.Ceiling(thicknessPx * (1f + PerimeterField.MaxDisplacement))
+                : thicknessPx;
+
+            EnsureGeometry(bandPx);
             UploadConstants(in constants);
+            UploadField(frame.Field);
 
             var ctx = _gfx.Context;
 
@@ -227,6 +246,8 @@ public sealed class GlowSurface : IDisposable
             ctx.VSSetShader(_gfx.VertexShader);
             ctx.PSSetShader(_gfx.PixelShader);
             ctx.PSSetConstantBuffer(0, _gfx.ConstantBuffer);
+            ctx.PSSetShaderResource(0, _gfx.FieldView);
+            ctx.PSSetSampler(0, _gfx.FieldSampler);
 
             // Premultiplied source-over. See GraphicsDevice.PremultipliedBlend for why this
             // is required even though the perimeter quads never overlap each other.
@@ -261,14 +282,17 @@ public sealed class GlowSurface : IDisposable
     /// Rebuilds the four perimeter quads, but only when the band depth or the surface size
     /// has actually changed. Dragging the thickness slider therefore costs one small buffer
     /// upload per distinct pixel value, not one per frame.
+    ///
+    /// The depth passed in already includes any headroom the perimeter field needs; see the
+    /// comment in Render.
     /// </summary>
-    private void EnsureGeometry(int thicknessPx)
+    private void EnsureGeometry(int bandPx)
     {
-        if (_vertexBuffer is not null && thicknessPx == _geometryThicknessPx) return;
+        if (_vertexBuffer is not null && bandPx == _geometryBandPx) return;
 
         // Clamp so the band can never overlap itself in the middle of a small surface,
         // which would double-shade the centre of the settings preview.
-        var t = Math.Clamp(thicknessPx, 1, Math.Max(1, Math.Min(_width, _height) / 2));
+        var t = Math.Clamp(bandPx, 1, Math.Max(1, Math.Min(_width, _height) / 2));
 
         var verts = _vertexScratch;
         var i = 0;
@@ -290,7 +314,7 @@ public sealed class GlowSurface : IDisposable
             (uint)(VertexCount * VertexStride),
             0);
 
-        _geometryThicknessPx = thicknessPx;
+        _geometryBandPx = bandPx;
     }
 
     /// <summary>
@@ -316,16 +340,60 @@ public sealed class GlowSurface : IDisposable
         verts[i++] = l; verts[i++] = b;
     }
 
-    private void UploadConstants(in GlowConstants constants)
+    private unsafe void UploadConstants(in GlowConstants constants)
     {
         var mapped = _gfx.Context.Map(_gfx.ConstantBuffer, MapMode.WriteDiscard, Vortice.Direct3D11.MapFlags.None);
         try
         {
-            Marshal.StructureToPtr(constants, mapped.DataPointer, false);
+            // A direct unmanaged store rather than Marshal.StructureToPtr. The struct is
+            // blittable, so the reflective marshaller has nothing to do that a copy does not,
+            // and this runs once per surface per frame.
+            *(GlowConstants*)mapped.DataPointer = constants;
         }
         finally
         {
             _gfx.Context.Unmap(_gfx.ConstantBuffer, 0);
+        }
+    }
+
+    /// <summary>
+    /// Writes the perimeter field into its texture as packed half floats.
+    ///
+    /// A null field means "no deformation", which is written as zeroes once and then left
+    /// alone - a static glow should not be paying for a map and a kilobyte of writes on
+    /// every frame it happens to be redrawn for some other reason.
+    /// </summary>
+    private unsafe void UploadField(PerimeterField? field)
+    {
+        if (field is null && _fieldCleared) return;
+
+        var mapped = _gfx.Context.Map(
+            _gfx.FieldTexture, 0, MapMode.WriteDiscard, Vortice.Direct3D11.MapFlags.None);
+        try
+        {
+            var dst = (ushort*)mapped.DataPointer;
+
+            if (field is null)
+            {
+                for (var i = 0; i < PerimeterField.SampleCount * 2; i++) dst[i] = 0;
+                _fieldCleared = true;
+                return;
+            }
+
+            var displacement = field.Displacement;
+            var highlight = field.Highlight;
+
+            for (var i = 0; i < PerimeterField.SampleCount; i++)
+            {
+                dst[i * 2] = BitConverter.HalfToUInt16Bits((Half)displacement[i]);
+                dst[i * 2 + 1] = BitConverter.HalfToUInt16Bits((Half)highlight[i]);
+            }
+
+            _fieldCleared = false;
+        }
+        finally
+        {
+            _gfx.Context.Unmap(_gfx.FieldTexture, 0);
         }
     }
 

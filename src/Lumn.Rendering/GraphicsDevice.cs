@@ -21,7 +21,7 @@ namespace Lumn.Rendering;
 /// </summary>
 public sealed class GraphicsDevice : IDisposable
 {
-    private const string ShaderResourceName = "Lumn.Rendering.Shaders.Glow.hlsl";
+    private const string GlowShaderResourceName = "Lumn.Rendering.Shaders.Glow.hlsl";
 
     private bool _disposed;
 
@@ -36,6 +36,22 @@ public sealed class GraphicsDevice : IDisposable
     internal ID3D11RasterizerState RasterizerState { get; }
     internal ID3D11BlendState PremultipliedBlend { get; }
     internal ID3D11Buffer ConstantBuffer { get; }
+
+    /// <summary>
+    /// The perimeter field, as a one-dimensional texture the pixel shader samples by arc
+    /// position: red is displacement, green is the transient highlight.
+    ///
+    /// A texture rather than an array in the constant buffer, for two reasons. The sampler
+    /// interpolates between adjacent samples in hardware, which is free and is what turns 256
+    /// discrete points into a continuous curve; and a texture fetch avoids the dynamically
+    /// indexed constant-buffer reads that the array version would need per pixel.
+    /// </summary>
+    internal ID3D11Texture2D FieldTexture { get; }
+
+    internal ID3D11ShaderResourceView FieldView { get; }
+
+    /// <summary>Linear filtering, wrapping in U so the field closes on itself at the corner.</summary>
+    internal ID3D11SamplerState FieldSampler { get; }
 
     /// <summary>True when the device fell back to the WARP software rasteriser.</summary>
     public bool IsSoftwareRenderer { get; }
@@ -126,7 +142,7 @@ public sealed class GraphicsDevice : IDisposable
 
         Composition = composition;
 
-        (VertexShader, PixelShader, InputLayout) = CompileShaders();
+        (VertexShader, PixelShader, InputLayout) = CompileShaderPair(GlowShaderResourceName, "Glow.hlsl");
 
         RasterizerState = Device.CreateRasterizerState(new RasterizerDescription
         {
@@ -167,30 +183,82 @@ public sealed class GraphicsDevice : IDisposable
 
         PremultipliedBlend = Device.CreateBlendState(blendDesc);
 
-        var cbDesc = new BufferDescription
-        {
-            ByteWidth = (uint)Marshal.SizeOf<GlowConstants>(),
-            BindFlags = BindFlags.ConstantBuffer,
-            Usage = ResourceUsage.Dynamic,
-            CPUAccessFlags = CpuAccessFlags.Write,
-        };
-        ConstantBuffer = Device.CreateBuffer(in cbDesc, (SubresourceData?)null);
+        ConstantBuffer = CreateConstantBuffer<GlowConstants>();
+
+        (FieldTexture, FieldView, FieldSampler) = CreateFieldResources();
 
         Log.Info($"Graphics device ready: {AdapterName}, {FeatureLevelName}" +
                  (software ? " (WARP software rasteriser)" : string.Empty));
     }
 
     /// <summary>
-    /// Compiles Glow.hlsl at runtime.
+    /// Creates the 256x1 field texture, its view and its sampler.
+    ///
+    /// R16G16_Float rather than a full float pair: displacement and highlight are both small
+    /// bounded numbers where half precision is finer than the eye can distinguish, and it
+    /// halves what has to be written every frame.
+    /// </summary>
+    private (ID3D11Texture2D, ID3D11ShaderResourceView, ID3D11SamplerState) CreateFieldResources()
+    {
+        var desc = new Texture2DDescription
+        {
+            Width = PerimeterField.SampleCount,
+            Height = 1,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = Format.R16G16_Float,
+            SampleDescription = new SampleDescription(1, 0),
+            Usage = ResourceUsage.Dynamic,
+            BindFlags = BindFlags.ShaderResource,
+            CPUAccessFlags = CpuAccessFlags.Write,
+            MiscFlags = ResourceOptionFlags.None,
+        };
+
+        var texture = Device.CreateTexture2D(desc);
+        var view = Device.CreateShaderResourceView(texture);
+
+        var sampler = Device.CreateSamplerState(new SamplerDescription
+        {
+            Filter = Filter.MinMagMipLinear,
+
+            // Wrapping in U is what makes the field seamless: sample 255 blends into sample 0
+            // across the top-left corner exactly as any other pair of neighbours does.
+            AddressU = TextureAddressMode.Wrap,
+            AddressV = TextureAddressMode.Clamp,
+            AddressW = TextureAddressMode.Clamp,
+            ComparisonFunc = ComparisonFunction.Never,
+            MinLOD = 0f,
+            MaxLOD = 0f,
+        });
+
+        return (texture, view, sampler);
+    }
+
+    private ID3D11Buffer CreateConstantBuffer<T>() where T : unmanaged
+    {
+        var cbDesc = new BufferDescription
+        {
+            ByteWidth = (uint)Marshal.SizeOf<T>(),
+            BindFlags = BindFlags.ConstantBuffer,
+            Usage = ResourceUsage.Dynamic,
+            CPUAccessFlags = CpuAccessFlags.Write,
+        };
+        return Device.CreateBuffer(in cbDesc, (SubresourceData?)null);
+    }
+
+    /// <summary>
+    /// Compiles one embedded HLSL file's VSMain/PSMain pair at runtime.
     ///
     /// Runtime compilation rather than a pre-built .cso because there is no Windows SDK -
     /// and therefore no fxc.exe - on the build machine. The cost is a few milliseconds once
     /// at startup, and the benefit is that the shader stays readable HLSL in the repository
-    /// instead of a committed binary.
+    /// instead of a committed binary. Glow.hlsl uses the
+    /// "a single float2 POSITION in NDC, everything else evaluated per-pixel" convention.
     /// </summary>
-    private (ID3D11VertexShader, ID3D11PixelShader, ID3D11InputLayout) CompileShaders()
+    private (ID3D11VertexShader, ID3D11PixelShader, ID3D11InputLayout) CompileShaderPair(
+        string resourceName, string debugName)
     {
-        var source = ReadEmbeddedShader();
+        var source = ReadEmbeddedShader(resourceName);
 
         const ShaderFlags shaderFlags =
 #if DEBUG
@@ -200,20 +268,20 @@ public sealed class GraphicsDevice : IDisposable
 #endif
 
         var vsResult = Compiler.Compile(
-            source, [], null!, "VSMain", "Glow.hlsl", "vs_5_0", shaderFlags,
+            source, [], null!, "VSMain", debugName, "vs_5_0", shaderFlags,
             EffectFlags.None, out var vsBlob, out var vsError);
 
         if (vsResult.Failure || vsBlob is null)
             throw new InvalidOperationException(
-                $"Vertex shader compilation failed: {vsError?.AsString() ?? vsResult.Description}");
+                $"Vertex shader compilation failed ({debugName}): {vsError?.AsString() ?? vsResult.Description}");
 
         var psResult = Compiler.Compile(
-            source, [], null!, "PSMain", "Glow.hlsl", "ps_5_0", shaderFlags,
+            source, [], null!, "PSMain", debugName, "ps_5_0", shaderFlags,
             EffectFlags.None, out var psBlob, out var psError);
 
         if (psResult.Failure || psBlob is null)
             throw new InvalidOperationException(
-                $"Pixel shader compilation failed: {psError?.AsString() ?? psResult.Description}");
+                $"Pixel shader compilation failed ({debugName}): {psError?.AsString() ?? psResult.Description}");
 
         using (vsBlob)
         using (psBlob)
@@ -234,12 +302,12 @@ public sealed class GraphicsDevice : IDisposable
         }
     }
 
-    private static string ReadEmbeddedShader()
+    private static string ReadEmbeddedShader(string resourceName)
     {
         var assembly = Assembly.GetExecutingAssembly();
-        using var stream = assembly.GetManifestResourceStream(ShaderResourceName)
+        using var stream = assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException(
-                $"Embedded shader '{ShaderResourceName}' is missing. Available resources: " +
+                $"Embedded shader '{resourceName}' is missing. Available resources: " +
                 string.Join(", ", assembly.GetManifestResourceNames()));
 
         using var reader = new StreamReader(stream);
@@ -281,6 +349,9 @@ public sealed class GraphicsDevice : IDisposable
         if (_disposed) return;
         _disposed = true;
 
+        FieldSampler?.Dispose();
+        FieldView?.Dispose();
+        FieldTexture?.Dispose();
         ConstantBuffer?.Dispose();
         PremultipliedBlend?.Dispose();
         RasterizerState?.Dispose();

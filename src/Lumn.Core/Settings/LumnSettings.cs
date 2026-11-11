@@ -38,6 +38,19 @@ public enum MusicSyncMode
     FullReactive,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<VisualizerStyle>))]
+public enum VisualizerStyle
+{
+    /// <summary>Liquid light. Large, slow, low-frequency movement with almost no sharpness.</summary>
+    Flow,
+    /// <summary>An elegant waveform wrapped around the display. Mid-frequency led, clearly rhythmic.</summary>
+    Wave,
+    /// <summary>Sharp irregular peaks driven hard by percussion. Energetic without becoming an equaliser.</summary>
+    Spike,
+    /// <summary>Adaptive. Flowing when the music is calm, waveform on a beat, spiky on a real impact.</summary>
+    Hybrid,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<IdleBehavior>))]
 public enum IdleBehavior
 {
@@ -86,6 +99,14 @@ public sealed record GeneralSettings
     public FullscreenBehavior FullscreenBehavior { get; init; } = FullscreenBehavior.PauseForFullscreen;
     public bool PauseOnLowBattery { get; init; }
     public int LowBatteryThresholdPercent { get; init; } = 20;
+
+    /// <summary>
+    /// When true, the UI's spring overshoot, magnetic follow, hover-reveal expansion and the
+    /// notch's liquid morph all collapse to a quick simple fade instead - see
+    /// Lumn.App.Motion.MotionPreferences. Does not touch playback, lighting, or any other
+    /// functional behaviour; purely a motion-accessibility preference.
+    /// </summary>
+    public bool ReducedMotion { get; init; }
 }
 
 public sealed record LightingSettings
@@ -132,11 +153,32 @@ public sealed record MusicSettings
     /// <summary>0..1. Higher makes the beat detector fire more readily.</summary>
     public double BeatSensitivity { get; init; } = 0.55;
 
+    /// <summary>
+    /// Which visualiser behaviour Full Reactive uses. Not a cosmetic filter: each style is a
+    /// different set of weights over the frequency bands, transient response and noise, so
+    /// they genuinely move differently. See StyleProfile.
+    /// </summary>
+    public VisualizerStyle Style { get; init; } = VisualizerStyle.Hybrid;
+
+    /// <summary>
+    /// 0..1. How far the edge is allowed to deform. The glow has to stay secondary to
+    /// whatever is on screen, so this exists to pull the whole effect back rather than
+    /// forcing a choice between "expressive" and "distracting".
+    /// </summary>
+    public double MotionDepth { get; init; } = 0.6;
+
     /// <summary>Follow the palette of the currently playing album artwork when available.</summary>
     public bool UseAlbumArtColors { get; init; } = true;
 
     /// <summary>Force the manual colours even when artwork colours are available.</summary>
     public bool OverrideAlbumColors { get; init; }
+
+    /// <summary>
+    /// Shows a small always-on-top now-playing window with artwork and transport controls.
+    /// Off by default: an always-on-top HUD is a bigger UX commitment than a settings-page
+    /// section, and should not surprise anyone who never asked for it.
+    /// </summary>
+    public bool ShowNowPlayingCard { get; init; }
 }
 
 public sealed record DisplaySettings
@@ -235,6 +277,7 @@ public sealed record LumnSettings
             {
                 Sensitivity = Math.Clamp(music.Sensitivity, 0d, 1d),
                 BeatSensitivity = Math.Clamp(music.BeatSensitivity, 0d, 1d),
+                MotionDepth = Math.Clamp(music.MotionDepth, 0d, 1d),
             },
 
             Display = display,

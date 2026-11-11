@@ -1,0 +1,38 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:motion="clr-namespace:Lumn.App.Motion">
+
+    <!--
+        Spring presets: a duration paired with a SpringEasing instance tuned so the curve has
+        settled by normalised time 1 (see SpringEasing.cs's doc comment for why that matters).
+        Three, not a dozen - each one maps to a specific feel called out in the liquid-glass
+        spec, not a general-purpose slider:
+
+            Snappy   button press/settle, hover-reveal expansion - fast, barely any overshoot.
+            Bouncy   notch settle tail, magnetic release - a small, deliberate overshoot that
+                     reads as physical weight without becoming cartoonish.
+            Gentle   album art / typography track-change transitions, cursor-glow follow -
+                     critically damped, no overshoot at all; these move confidently but should
+                     never wobble.
+    -->
+
+    <Duration x:Key="Duration.Spring.Snappy">0:0:0.22</Duration>
+    <motion:SpringEasing x:Key="Spring.Snappy" DampingRatio="0.8" AngularFrequency="9" />
+
+    <Duration x:Key="Duration.Spring.Bouncy">0:0:0.32</Duration>
+    <motion:SpringEasing x:Key="Spring.Bouncy" DampingRatio="0.65" AngularFrequency="9" />
+
+    <Duration x:Key="Duration.Spring.Gentle">0:0:0.38</Duration>
+    <motion:SpringEasing x:Key="Spring.Gentle" DampingRatio="1.0" AngularFrequency="8" />
+
+    <!--
+        The hover-reveal notch, and only the notch. Tracks the reference designs'
+        cubic-bezier(.16, 1.16, .28, 1) over 430ms: a low-bounce spring that arrives with a small
+        deliberate overshoot rather than easing flat into place. Kept separate from Bouncy because
+        this one duration is shared by every property the notch morphs - silhouette, shadow,
+        artwork scale and all three content offsets - and they must land together.
+    -->
+    <Duration x:Key="Duration.Spring.Notch">0:0:0.43</Duration>
+    <motion:SpringEasing x:Key="Spring.Notch" DampingRatio="0.72" AngularFrequency="9" />
+
+</ResourceDictionary>

@@ -10,6 +10,18 @@ using Lumn.Core.Settings;
 
 namespace Lumn.App.ViewModels;
 
+/// <summary>A transport command requested from the UI, routed back through AppHost to the active media session.</summary>
+public enum TransportCommand { PlayPause, Next, Previous }
+
+/// <summary>One profile, as shown in the Profiles page and the tray submenu.</summary>
+public sealed partial class ProfileItemViewModel(string name) : ObservableObject
+{
+    public string Name { get; } = name;
+
+    [ObservableProperty]
+    private bool _isActive;
+}
+
 /// <summary>
 /// One display, as shown in the Display page.
 /// </summary>
@@ -66,9 +78,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _launchAtStartup;
     [ObservableProperty] private bool _pauseOnLowBattery;
     [ObservableProperty] private FullscreenBehavior _fullscreenBehavior;
+    [ObservableProperty] private bool _reducedMotion;
 
     partial void OnLightingEnabledChanged(bool value)
         => Push(s => s with { General = s.General with { LightingEnabled = value } });
+
+    /// <summary>
+    /// Mirrors into Motion.MotionPreferences unconditionally, even while _suppressPush is set
+    /// during LoadFrom - the whole point is that a freshly-loaded preference takes effect
+    /// immediately, not just future user-initiated toggles.
+    /// </summary>
+    partial void OnReducedMotionChanged(bool value)
+    {
+        Lumn.App.Motion.MotionPreferences.ReducedMotion = value;
+        Push(s => s with { General = s.General with { ReducedMotion = value } });
+    }
 
     partial void OnPauseOnLowBatteryChanged(bool value)
         => Push(s => s with { General = s.General with { PauseOnLowBattery = value } });
@@ -185,11 +209,29 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private MusicSyncMode _syncMode;
     [ObservableProperty] private double _sensitivity;
     [ObservableProperty] private double _beatSensitivity;
+    [ObservableProperty] private VisualizerStyle _visualizerStyle;
+    [ObservableProperty] private double _motionDepth;
     [ObservableProperty] private bool _useAlbumArtColors;
     [ObservableProperty] private bool _overrideAlbumColors;
 
+    /// <summary>
+    /// The style and motion controls only mean anything in Full Reactive; the other modes are
+    /// deliberately literal. Bound to IsEnabled so they grey out rather than disappearing,
+    /// which makes it obvious that choosing Full Reactive is what unlocks them.
+    /// </summary>
+    public bool IsLifelikeMode => SyncMode == MusicSyncMode.FullReactive;
+
     partial void OnSyncModeChanged(MusicSyncMode value)
-        => Push(s => s with { Music = s.Music with { SyncMode = value } });
+    {
+        OnPropertyChanged(nameof(IsLifelikeMode));
+        Push(s => s with { Music = s.Music with { SyncMode = value } });
+    }
+
+    partial void OnVisualizerStyleChanged(VisualizerStyle value)
+        => Push(s => s with { Music = s.Music with { Style = value } });
+
+    partial void OnMotionDepthChanged(double value)
+        => Push(s => s with { Music = s.Music with { MotionDepth = value } });
 
     partial void OnSensitivityChanged(double value)
         => Push(s => s with { Music = s.Music with { Sensitivity = value } });
@@ -203,6 +245,89 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnOverrideAlbumColorsChanged(bool value)
         => Push(s => s with { Music = s.Music with { OverrideAlbumColors = value } });
 
+    // ==================== Visualiser test panel (development only) ====================
+    //
+    // Only shown when Lumn is launched with --dev. None of this is persisted: it is a bench
+    // for watching the visualiser respond to events you can produce on demand, which is the
+    // only practical way to check the cumulative-peak behaviour without hunting for a song
+    // that happens to do the right thing at the right moment.
+
+    /// <summary>True when the app was started with --dev. Gates the whole test card.</summary>
+    [ObservableProperty] private bool _isDevMode;
+
+    /// <summary>Replaces the live analyser with a synthetic signal.</summary>
+    [ObservableProperty] private bool _simulateMusic;
+
+    /// <summary>0..1 intensity of the simulated music.</summary>
+    [ObservableProperty] private double _simulatedEnergy = 0.5;
+
+    /// <summary>When off, the simulator produces no beats of its own and waits to be poked.</summary>
+    [ObservableProperty] private bool _simulateAutoBeats = true;
+
+    /// <summary>
+    /// Raised by the Trigger peak button. AppHost forwards it to the simulator, which turns
+    /// it into a real onset through the real dynamics.
+    /// </summary>
+    public event Action? PeakRequested;
+
+    [RelayCommand]
+    private void TriggerPeak() => PeakRequested?.Invoke();
+
+    // ==================== Now playing ====================
+
+    // -- Now playing --
+    // Populated by AppHost from the SMTC session; not part of LumnSettings, so LoadFrom
+    // never touches these - they reflect whatever is actually playing right now, not a
+    // persisted preference.
+
+    [ObservableProperty] private bool _hasNowPlayingSession;
+    [ObservableProperty] private string _nowPlayingTitle = "Nothing playing";
+    [ObservableProperty] private string? _nowPlayingArtist;
+    [ObservableProperty] private string? _nowPlayingAlbum;
+    [ObservableProperty] private string? _nowPlayingSource;
+    [ObservableProperty] private byte[]? _nowPlayingArtworkBytes;
+    [ObservableProperty] private bool _isNowPlayingPlaying;
+    [ObservableProperty] private bool _canSkipNext;
+    [ObservableProperty] private bool _canSkipPrevious;
+
+    [ObservableProperty] private bool _showNowPlayingCard;
+
+    partial void OnShowNowPlayingCardChanged(bool value)
+        => Push(s => s with { Music = s.Music with { ShowNowPlayingCard = value } });
+
+    // -- Now Playing hero glow --
+    // The soft ambient-colour bleed behind the album art on NowPlayingWindow. Plain Color,
+    // not Brush, so the two GradientStops bind directly with no converter - and so the glow
+    // is only re-rasterised when AppHost pushes a genuinely new colour (on track change),
+    // never on a per-frame basis.
+
+    [ObservableProperty] private Color _nowPlayingGlowPrimary = Color.FromRgb(0x8B, 0x5C, 0xF6);
+    [ObservableProperty] private Color _nowPlayingGlowSecondary = Color.FromRgb(0x22, 0xD3, 0xEE);
+
+    /// <summary>
+    /// Called by AppHost whenever the now-playing track (and therefore its extracted
+    /// palette) changes. Takes plain RGB triples rather than RgbColor/AlbumPalette so this
+    /// view model does not need to reference Lumn.Core.Media - AppHost already resolves the
+    /// "no usable artwork" fallback to the app's own accent tokens before calling this.
+    /// </summary>
+    public void UpdateNowPlayingGlow(byte pr, byte pg, byte pb, byte sr, byte sg, byte sb)
+    {
+        NowPlayingGlowPrimary = Color.FromRgb(pr, pg, pb);
+        NowPlayingGlowSecondary = Color.FromRgb(sr, sg, sb);
+    }
+
+    /// <summary>Raised when the user presses a transport button. The host forwards it to the active media session.</summary>
+    public event Action<TransportCommand>? TransportCommandRequested;
+
+    [RelayCommand]
+    private void RequestPlayPause() => TransportCommandRequested?.Invoke(TransportCommand.PlayPause);
+
+    [RelayCommand]
+    private void RequestSkipNext() => TransportCommandRequested?.Invoke(TransportCommand.Next);
+
+    [RelayCommand]
+    private void RequestSkipPrevious() => TransportCommandRequested?.Invoke(TransportCommand.Previous);
+
     /// <summary>Live capture state, so the Music page can report the truth about the device.</summary>
     [ObservableProperty] private string _audioStatus = "Starting audio capture...";
 
@@ -214,6 +339,57 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private double _liveMid;
     [ObservableProperty] private double _liveTreble;
     [ObservableProperty] private double _liveBeat;
+
+    // ==================== Profiles ====================
+    // I/O-free by design, matching ResetRequested: this view model only raises events and
+    // lets AppHost own the actual ProfileStore reads/writes.
+
+    public ObservableCollection<ProfileItemViewModel> Profiles { get; } = [];
+
+    [ObservableProperty] private string _newProfileName = string.Empty;
+
+    public event Action<string>? ApplyProfileRequested;
+    public event Action<string>? SaveProfileRequested;
+    public event Action<string>? DeleteProfileRequested;
+
+    [RelayCommand]
+    private void ApplyProfile(ProfileItemViewModel? item)
+    {
+        if (item is not null) ApplyProfileRequested?.Invoke(item.Name);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSaveNewProfile))]
+    private void SaveNewProfile()
+    {
+        var name = NewProfileName.Trim();
+        if (name.Length == 0) return;
+
+        SaveProfileRequested?.Invoke(name);
+        NewProfileName = string.Empty;
+    }
+
+    private bool CanSaveNewProfile() => !string.IsNullOrWhiteSpace(NewProfileName);
+
+    partial void OnNewProfileNameChanged(string value) => SaveNewProfileCommand.NotifyCanExecuteChanged();
+
+    [RelayCommand]
+    private void DeleteProfile(ProfileItemViewModel? item)
+    {
+        if (item is not null) DeleteProfileRequested?.Invoke(item.Name);
+    }
+
+    /// <summary>Refreshes the profile list. Called by the host after startup and after any add, remove, or apply.</summary>
+    public void UpdateProfiles(IReadOnlyList<string> names, string? activeName)
+    {
+        Profiles.Clear();
+        foreach (var name in names)
+        {
+            Profiles.Add(new ProfileItemViewModel(name)
+            {
+                IsActive = string.Equals(name, activeName, StringComparison.Ordinal),
+            });
+        }
+    }
 
     // ==================== Display ====================
 
@@ -327,6 +503,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             LaunchAtStartup = StartupRegistration.IsEnabled();
             PauseOnLowBattery = settings.General.PauseOnLowBattery;
             FullscreenBehavior = settings.General.FullscreenBehavior;
+            ReducedMotion = settings.General.ReducedMotion;
 
             UseGradient = settings.Lighting.UseGradient;
             PrimaryHex = settings.Lighting.PrimaryColor;
@@ -341,8 +518,11 @@ public sealed partial class SettingsViewModel : ObservableObject
             SyncMode = settings.Music.SyncMode;
             Sensitivity = settings.Music.Sensitivity;
             BeatSensitivity = settings.Music.BeatSensitivity;
+            VisualizerStyle = settings.Music.Style;
+            MotionDepth = settings.Music.MotionDepth;
             UseAlbumArtColors = settings.Music.UseAlbumArtColors;
             OverrideAlbumColors = settings.Music.OverrideAlbumColors;
+            ShowNowPlayingCard = settings.Music.ShowNowPlayingCard;
 
             DisplayTarget = settings.Display.Target;
 
@@ -354,6 +534,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
             OnPropertyChanged(nameof(PrimaryBrush));
             OnPropertyChanged(nameof(SecondaryBrush));
+            OnPropertyChanged(nameof(IsLifelikeMode));
         }
         finally
         {

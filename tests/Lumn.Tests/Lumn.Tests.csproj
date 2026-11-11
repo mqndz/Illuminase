@@ -14,7 +14,10 @@
     <ProjectReference Include="..\..\src\Lumn.Audio\Lumn.Audio.csproj" />
     <!--
       Lumn.Rendering is referenced for the lighting engine, which is pure logic with no GPU
-      dependency. Nothing in these tests creates a Direct3D device.
+      dependency. ShaderRenderTests is the one exception: it creates a WARP device so that the
+      pixel shader can be rendered and inspected, because a discontinuity introduced there is
+      invisible to any test that only looks at the values going in. WARP is a software
+      rasteriser, so that still needs no graphics hardware.
     -->
     <ProjectReference Include="..\..\src\Lumn.Rendering\Lumn.Rendering.csproj" />
   </ItemGroup>

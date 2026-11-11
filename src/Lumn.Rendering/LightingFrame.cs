@@ -56,6 +56,35 @@ public readonly record struct LightingFrame
 
     public required QualityLevel Quality { get; init; }
 
+    /// <summary>
+    /// Per-position deformation of the perimeter, or null when nothing is driving it.
+    ///
+    /// Null is the neutral case and reproduces the pre-field behaviour exactly: the renderer
+    /// skips the field and the band keeps one depth all the way round. Not "required", so
+    /// every existing construction site keeps compiling and keeps meaning what it meant.
+    /// </summary>
+    public PerimeterField? Field { get; init; }
+
+    /// <summary>
+    /// How much of the band depth the field is allowed to add, already scaled by style and
+    /// motion depth. Never exceeds <see cref="PerimeterField.MaxDisplacement"/>, which is the
+    /// headroom the renderer builds its geometry against.
+    /// </summary>
+    public float FieldDisplacement { get; init; }
+
+    /// <summary>Brightness of the transient highlight layer, 0 disables it.</summary>
+    public float FieldHighlight { get; init; }
+
+    /// <summary>
+    /// Weight of the wide, soft ambient layer of the glow, 0..1. Driven by how intense the
+    /// current passage of music is, so a big section genuinely spreads further rather than
+    /// just getting brighter in place.
+    /// </summary>
+    public float AmbientWeight { get; init; }
+
+    /// <summary>Weight of the tight core layer that hugs the very edge, 0..1.</summary>
+    public float CoreWeight { get; init; }
+
     public static LightingFrame Neutral => new()
     {
         Primary = RgbColor.FromBytes(0x7C, 0x3A, 0xED),
@@ -69,6 +98,11 @@ public readonly record struct LightingFrame
         Edges = EdgeGains.Uniform,
         TimeSeconds = 0f,
         Quality = QualityLevel.Balanced,
+        Field = null,
+        FieldDisplacement = 0f,
+        FieldHighlight = 0f,
+        AmbientWeight = 0f,
+        CoreWeight = 0f,
     };
 
     /// <summary>
@@ -101,7 +135,7 @@ public readonly record struct LightingFrame
 /// <summary>
 /// The GPU constant buffer, laid out to match the <c>GlowParams</c> cbuffer in Glow.hlsl
 /// exactly. Every float4 boundary is respected, so HLSL packing rules introduce no
-/// surprises; total size is 96 bytes.
+/// surprises; total size is 112 bytes.
 ///
 /// If a field is added here it must be added in the same position in the shader.
 /// </summary>
@@ -137,6 +171,11 @@ internal struct GlowConstants
     public float UseGradient;
     public float CornerBoost;
     public float Pad;
+
+    public float DisplacementScale;
+    public float HighlightGain;
+    public float AmbientWeight;
+    public float CoreWeight;
 
     /// <summary>
     /// Translates the resolved frame into shader uniforms.
@@ -198,6 +237,17 @@ internal struct GlowConstants
             // brighter at the corner than mid-edge, which read as four hot spots rather
             // than an even rim. Around 12% looks natural.
             CornerBoost = 0.08f + 0.20f * glow,
+
+            // Zero displacement and zero highlight make the shader collapse to the
+            // single-layer band it drew before the field existed, which is what every
+            // non-reactive path still wants.
+            DisplacementScale = Math.Clamp(frame.FieldDisplacement, 0f, PerimeterField.MaxDisplacement),
+            HighlightGain = Math.Max(frame.FieldHighlight, 0f),
+            // Dropped entirely on the Low tier. Each one costs a pow per pixel, and the
+            // tier exists for GPUs where that is worth saving; the deformation itself is the
+            // point of the effect and stays.
+            AmbientWeight = frame.Quality == QualityLevel.Low ? 0f : Math.Clamp(frame.AmbientWeight, 0f, 1f),
+            CoreWeight = frame.Quality == QualityLevel.Low ? 0f : Math.Clamp(frame.CoreWeight, 0f, 1f),
         };
     }
 

@@ -54,19 +54,21 @@ all day.
 
 ## Installation
 
-No installer yet — see *Status* below. To run it today, build from source and launch
-`Lumn.exe`. It puts an icon in the notification area and starts lighting immediately.
+Download `Lumn-win-Setup.exe` from the releases page and run it — no administrator rights
+needed, it installs per-user. See [`docs/BUILD.md`](docs/BUILD.md#installer) to build it
+yourself. To run from source instead, build and launch `Lumn.exe` directly. Either way, it
+puts an icon in the notification area and starts lighting immediately.
 
 Settings live in `%APPDATA%\Lumn\`:
 
 ```
 config.json     your settings
-profiles/       named profiles (not yet implemented)
+profiles/       named profiles
 logs/           rolling log, 3 files, 2 MB each
-cache/
+cache/          unused - album-art colours are kept in memory only
 ```
 
-Deleting that folder resets everything.
+Deleting that folder resets everything, or use About > Remove all Lumn data in the app itself.
 
 ## Development setup
 
@@ -92,7 +94,7 @@ See [`docs/BUILD.md`](docs/BUILD.md) for release builds and self-contained publi
 src/Lumn.Core/        settings, Oklab colour engine, display enumeration, logging
 src/Lumn.Rendering/   D3D11 + DirectComposition, HLSL glow shader, lighting engine
 src/Lumn.Audio/       WASAPI loopback capture, FFT, band analysis, beat detection
-src/Lumn.Media/       now-playing and album art (Phase 6, not yet implemented)
+src/Lumn.Media/       now-playing via SMTC, album-art colour extraction
 src/Lumn.App/         WPF tray app, settings UI, live preview
 tests/Lumn.Tests/     unit tests for the pure logic
 docs/                 architecture, reference analysis, build, testing, privacy
@@ -121,17 +123,14 @@ physical pixels, which on a scaled display are larger than the numbers Windows s
 
 ## Status
 
-Phases 1–5 of the build plan are complete: overlay, renderer, animation, tray, settings UI, and
-system-audio reactivity all work. Still to come:
-
-- Now-playing integration and album-art colour extraction (`Lumn.Media` is a stub)
-- Profiles
-- The full automated test suite
-- A per-user installer
+All 8 phases of the build plan are complete: overlay, renderer, animation, tray, settings UI,
+system-audio reactivity, now-playing/album-art via SMTC, profiles, and an expanded automated
+test suite, plus a per-user installer.
 
 Anything not implemented is either absent from the UI or labelled as such in it. Nothing in the
 interface claims to do something it does not — see
 [`docs/REFERENCE_ANALYSIS.md`](docs/REFERENCE_ANALYSIS.md) §8 for the standing limitations.
+Lyrics are a possible future addition, not yet started.
 
 ## Licence
 

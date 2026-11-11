@@ -1,4 +1,5 @@
 using Lumn.Core.Audio;
+using Lumn.Core.Colors;
 using Lumn.Core.Settings;
 using Lumn.Rendering;
 using Xunit;
@@ -265,5 +266,66 @@ public class LightingEngineTests
 
         Assert.InRange(frame.Primary.R, 0f, 1f);
         Assert.InRange(frame.Secondary.G, 0f, 1f);
+    }
+
+    // -- Media (album-art) colours -----------------------------------------------------
+    // mediaPrimary/mediaSecondary are additive optional parameters so the 80+ cases above,
+    // none of which pass them, must keep behaving exactly as before.
+
+    [Fact]
+    public void Null_media_colours_behave_identically_to_the_original_signature()
+    {
+        var settings = Settings();
+
+        var withDefaultParams = Run(new LightingEngine(), settings, AudioSignal.Silent, seconds: 2);
+        var withExplicitNulls = RunWithMedia(new LightingEngine(), settings, AudioSignal.Silent, seconds: 2, null, null);
+
+        Assert.Equal(withDefaultParams.Primary, withExplicitNulls.Primary);
+        Assert.Equal(withDefaultParams.Secondary, withExplicitNulls.Secondary);
+    }
+
+    [Fact]
+    public void Media_colours_override_the_configured_hex_colours_once_settled()
+    {
+        var settings = Settings();
+        var mediaPrimary = RgbColor.FromBytes(0x11, 0x22, 0x33);
+        var mediaSecondary = RgbColor.FromBytes(0x44, 0x55, 0x66);
+
+        var frame = RunWithMedia(
+            new LightingEngine(), settings, AudioSignal.Silent, seconds: 5, mediaPrimary, mediaSecondary);
+
+        Assert.InRange(frame.Primary.R, mediaPrimary.R - 0.01f, mediaPrimary.R + 0.01f);
+        Assert.InRange(frame.Secondary.B, mediaSecondary.B - 0.01f, mediaSecondary.B + 0.01f);
+
+        // Not the configured hex default it would have settled on without a media override.
+        Assert.NotEqual(RgbColor.FromBytes(0x7C, 0x3A, 0xED), frame.Primary);
+    }
+
+    [Fact]
+    public void Media_colours_ease_through_the_same_transition_rather_than_snapping()
+    {
+        var engine = new LightingEngine();
+        var settings = Settings();
+
+        // Establish a settled starting colour first, exactly as the app would on startup.
+        Run(engine, settings, AudioSignal.Silent, seconds: 2);
+
+        var mediaPrimary = RgbColor.FromBytes(0x00, 0xFF, 0x00);
+        var firstFrame = engine.Advance(settings, AudioSignal.Silent, Step, onBattery: false, mediaPrimary, null);
+
+        // One frame after the media colour appears, it must not have snapped there instantly -
+        // the whole point of routing it through the same ColorTransition as a manual change.
+        Assert.NotEqual(mediaPrimary, firstFrame.Primary);
+    }
+
+    private static LightingFrame RunWithMedia(
+        LightingEngine engine, LumnSettings settings, AudioSignal audio, double seconds,
+        RgbColor? mediaPrimary, RgbColor? mediaSecondary)
+    {
+        var frame = LightingFrame.Neutral;
+        var steps = (int)(seconds / Step);
+        for (var i = 0; i < steps; i++)
+            frame = engine.Advance(settings, audio, Step, onBattery: false, mediaPrimary, mediaSecondary);
+        return frame;
     }
 }

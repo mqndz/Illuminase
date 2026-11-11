@@ -11,6 +11,7 @@ namespace Lumn.App.Views;
 public partial class SettingsWindow : Window
 {
     private readonly Dictionary<string, UIElement> _pages = [];
+    private readonly Dictionary<string, RadioButton> _navButtons = [];
     private UIElement? _currentPage;
 
     /// <summary>
@@ -30,9 +31,18 @@ public partial class SettingsWindow : Window
         _pages["General"] = PageGeneral;
         _pages["Lighting"] = PageLighting;
         _pages["Music"] = PageMusic;
+        _pages["Profiles"] = PageProfiles;
         _pages["Display"] = PageDisplay;
         _pages["Performance"] = PagePerformance;
         _pages["About"] = PageAbout;
+
+        _navButtons["General"] = NavGeneral;
+        _navButtons["Lighting"] = NavLighting;
+        _navButtons["Music"] = NavMusic;
+        _navButtons["Profiles"] = NavProfiles;
+        _navButtons["Display"] = NavDisplay;
+        _navButtons["Performance"] = NavPerformance;
+        _navButtons["About"] = NavAbout;
 
         _currentPage = PageGeneral;
 
@@ -56,6 +66,16 @@ public partial class SettingsWindow : Window
     }
 
     public enum StatusKind { Active, Paused, Off, Error }
+
+    /// <summary>
+    /// Jumps straight to a page, for callers outside the nav rail itself (the Now Playing
+    /// window's icon dock). Checking the matching RadioButton reuses OnNavChanged's existing
+    /// cross-fade unchanged rather than duplicating the page-switch logic here.
+    /// </summary>
+    public void NavigateTo(string pageKey)
+    {
+        if (_navButtons.TryGetValue(pageKey, out var button)) button.IsChecked = true;
+    }
 
     private void OnNavChanged(object sender, RoutedEventArgs e)
     {
@@ -98,10 +118,29 @@ public partial class SettingsWindow : Window
         // E922 restore-down, E923 maximise, in Segoe Fluent Icons.
         => MaximiseButton.Content = WindowState == WindowState.Maximized ? "" : "";
 
+    private bool _forceClose;
+
+    /// <summary>
+    /// Closes the window for real, bypassing the hide-instead-of-close behaviour. Called on
+    /// application exit so the preview's child window is destroyed while the renderer that
+    /// composites into it is still alive.
+    /// </summary>
+    public void ForceClose()
+    {
+        _forceClose = true;
+        Close();
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         // Never actually close: hide instead, so the tray icon and the lighting survive.
-        // The application only exits through Quit in the tray menu.
+        // The application only exits through Quit in the tray menu, or ForceClose on exit.
+        if (_forceClose)
+        {
+            base.OnClosing(e);
+            return;
+        }
+
         e.Cancel = true;
         CloseRequested?.Invoke();
     }

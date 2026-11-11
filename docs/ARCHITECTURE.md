@@ -1,6 +1,7 @@
 # Architecture — Lumn for Windows
 
-**Status:** Phases 1–5 implemented (scaffold, overlay, renderer, tray + settings UI, audio).
+**Status:** Phases 1–8 implemented (scaffold, overlay, renderer, tray + settings UI, audio,
+media/now-playing, profiles, expanded testing), plus the installer.
 **Target:** Windows 11 x64. Degrades to Windows 10 1809+ with reduced media features.
 
 ---
@@ -65,6 +66,29 @@ Building the overlay as a WPF window would cost several percent CPU continuously
 So **the overlay is not a WPF window**. WPF is used only for the settings window, where it earns its
 place.
 
+`AllowsTransparency` has a second, less famous consequence that this project has now paid for once
+and then deliberately traded on. The window becomes a layered window with per-pixel alpha, and
+**Windows does not hit-test pixels whose alpha is zero**. A "fully transparent but still clickable"
+WPF window does not exist - mouse messages pass straight through to whatever is behind it. An
+invisible hover target built that way is not merely hard to hit, it is completely inert. (This is
+what silently broke the hover-reveal notch's original hit-test window; see
+`docs/DESIGN_CORRECTION.md` section 8.) The usual workaround, a background of `#01000000`, buys
+hit-testing back at the cost of a window that really does eat clicks - fine for a modal scrim,
+wrong for a strip that lives permanently at the top of the screen.
+
+The notch now uses that same behaviour as a feature rather than suffering it. `NotchPanel` is an
+`AllowsTransparency` window sized to its *expanded* footprint and never resized, but at rest it
+draws only a small capsule. Because the surrounding pixels are alpha-0, they are not hit-tested,
+so an always-on-top window measuring 498×176 DIP swallows clicks only in the ~205×33 region where
+you can actually see it - verified with `WindowFromPoint`, which returns Lumn inside the capsule
+and the window underneath everywhere else. Hover detection does not rely on this at all: `AppHost`
+polls the cursor against a rectangle, so there is no dependence on the window receiving input.
+
+The cost of that choice is that the notch window renders in software. It is affordable only
+because nothing in it blurs - no `DropShadowEffect`, no `BlurEffect`; the reference design's
+box-shadow is drawn as three inflated silhouettes instead. The overlay, which is full-screen and
+genuinely needs the GPU, still uses DirectComposition and is not a WPF window at all.
+
 ---
 
 ## 3. Subsystem design
@@ -84,7 +108,7 @@ place.
                          └──────────────┘
                                 ▲
                          ┌──────┴───────┐
-                         │  Lumn.Media  │  (Phase 6)
+                         │  Lumn.Media  │
                          │ SMTC · art   │
                          └──────────────┘
 ```
@@ -158,8 +182,8 @@ closed form per pixel:
 
 ```hlsl
 d  = distance from this pixel to the nearest display edge, in physical pixels
-u  = saturate(d / thickness)                  // 0 at the edge, 1 at the inner boundary
-a  = falloff(u, glow)                         // smoothstep core + exponential tail
+u  = saturate(d / thickness(t))               // 0 at the edge, 1 at the inner boundary
+a  = falloff(u, glow)                         // three analytic layers: ambient, main, core
 t  = perimeter arc-length parameter, 0..1 clockwise from the top-left corner
 c  = gradientSample(t + flowOffset, primary, secondary, balance)   // interpolated in Oklab
 out = float4(c * a * intensity, a * intensity)                     // premultiplied
@@ -169,13 +193,21 @@ Consequences that matter:
 
 - **Geometry is four perimeter quads, never a full-screen quad.** Fill cost scales with
   `perimeter × thickness`, not with screen area, so a thin rim is nearly free.
-- **Thickness** is a single uniform; changing it resizes the quads and the window region.
+- **Thickness** is a uniform, but the band depth is not constant around the perimeter: the
+  music-reactive field below modulates it per position. The quads are built with headroom for the
+  largest displacement the field can ask for, so a peak always has pixels to be drawn into.
 - **Glow** raises opacity, softens the falloff exponent and extends the tail together, so the light
   brightens without desaturating.
 - **Gradient interpolation happens in Oklab**, not sRGB, so a blue-to-orange gradient does not pass
   through muddy grey.
 - **Per-edge weights** (a `float4` uniform, one component per edge) let Spectrum mode drive bass to
   the bottom edge, mids to the sides and treble to the top with no extra draw calls.
+- **The perimeter field** is a 256×1 `R16G16_Float` texture: red is displacement, green is a
+  transient highlight. It is sampled by arc position with linear filtering and wrapping, so the
+  hardware supplies the interpolation between sample points and the field closes on itself at the
+  top-left corner. Two samples are taken per pixel — one for the nearest vertical edge, one for the
+  nearest horizontal edge — and cross-faded through the corners, because the arc parameter switches
+  branch across each corner diagonal and a field indexed by it would otherwise crease there.
 
 ### 3.4 Frame scheduling and the idle cost
 
@@ -234,7 +266,12 @@ WasapiLoopbackCapture (default render endpoint)
                ├─ RMS  ──────────────────────────────▶ level
                ├─ bands: bass 20–250, mid 250–2k, treble 2k–16k Hz
                │    └─ envelope follower: attack ≈15 ms, release ≈250 ms
-               └─ spectral flux → adaptive threshold → beat events
+               ├─ spectral flux → adaptive threshold → beat events + onset strength
+               └─ MusicalDynamics
+                    ├─ section energy: how intense this passage is, over seconds
+                    ├─ phrase energy:  accumulates across onsets, releases over ~0.55 s
+                    ├─ sparkle:        treble with a much shorter release, for fine detail
+                    └─ spectral centroid: timbre, used to place transients on the perimeter
 ```
 
 **Loopback, never capture.** The application never opens an input endpoint, so the microphone is
@@ -245,6 +282,18 @@ The asymmetric attack/release envelope is what makes the light breathe rather th
 almost immediately on a transient and decays slowly afterwards. Beat detection uses spectral flux
 (the sum of positive bin-to-bin energy changes) against a rolling adaptive threshold with a
 refractory period, which is far more reliable on real music than amplitude thresholding.
+
+**The music-reactive visualiser.** Bands and beats alone can only make a border brighter or dimmer,
+which is why `MusicSyncMode.FullReactive` is built on a *field* instead: 256 samples of displacement
+and highlight around the perimeter, recomputed every frame by `Lumn.Rendering.PerimeterField`. Five
+layers sum into it — an always-on procedural breath so the edge is never dead, a broad travelling
+bass swell, a mid-frequency waveform on coprime arc harmonics that never repeats, smoothed
+high-frequency detail with its own envelope follower per sample, and discrete transient impacts that
+travel around the edge and decay. `StyleProfile` supplies the weights for each style; Hybrid
+interpolates between them on section and phrase energy rather than switching. Every spatial
+component uses a whole number of cycles around the perimeter, so the field is seamless at the wrap.
+
+The other sync modes are deliberately literal and get only the baseline breath.
 
 `IMMNotificationClient` notifications restart capture on default-device change, device arrival or
 removal, and format change.
@@ -324,4 +373,4 @@ small rolling file logger suffices), any networking library (the app makes no ne
 - The only outbound network request the app is capable of making is an explicit, user-initiated
   update check, and only when an update feed has been configured.
 
-See `docs/PRIVACY.md` (Phase 7) for the full statement.
+See `docs/PRIVACY.md` for the full statement.

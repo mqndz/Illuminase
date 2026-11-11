@@ -30,6 +30,13 @@ public partial class App : Application
             return;
         }
 
+        // Opt-in verbose logging: LUMN_LOG_LEVEL=Debug. The hover-reveal notch is driven by
+        // cursor polling against a rectangle, so when it misbehaves there is nothing on screen
+        // to look at - the log is the only way to see what the state machine thinks is
+        // happening. See docs/TESTING.md.
+        if (Enum.TryParse<LogLevel>(Environment.GetEnvironmentVariable("LUMN_LOG_LEVEL"), ignoreCase: true, out var level))
+            Log.MinimumLevel = level;
+
         Log.Start();
         Log.Info("---- Lumn for Windows starting ----");
 
@@ -54,8 +61,14 @@ public partial class App : Application
             a.Equals("--minimised", StringComparison.OrdinalIgnoreCase) ||
             a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
 
+        // Reveals the visualiser test panel on the Music page. Development only, and
+        // deliberately opt-in per launch rather than a persisted setting: it is a bench, not
+        // a preference.
+        var devMode = e.Args.Any(a => a.Equals("--dev", StringComparison.OrdinalIgnoreCase));
+        if (devMode) Log.Info("Developer mode enabled; the visualiser test panel is available.");
+
         _host = new AppHost();
-        _host.Start(showSettings: !startMinimised);
+        _host.Start(showUi: !startMinimised, devMode: devMode);
     }
 
     protected override void OnExit(ExitEventArgs e)

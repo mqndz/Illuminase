@@ -8,7 +8,35 @@ namespace Lumn.Core.Settings;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.Never)]
 [JsonSerializable(typeof(LumnSettings))]
+[JsonSerializable(typeof(LumnProfile))]
 internal sealed partial class LumnJsonContext : JsonSerializerContext;
+
+/// <summary>
+/// Options used for *reading* configuration, deliberately not the source-generated context.
+///
+/// The generator cannot assign init-only properties after construction, so it emits a single
+/// object initialiser listing every property at once and fills the ones absent from the JSON
+/// with the type default rather than the value the property declares. The effect is that any
+/// key missing from a section that is otherwise present comes back as 0 or false instead of
+/// its default: a config written by an older build, or edited by hand, silently loses settings
+/// it never mentioned. Adding a property to a settings record is enough to trigger it for
+/// every existing installation.
+///
+/// The reflection-based serialiser constructs the object first and then assigns only the
+/// properties the JSON actually contains, so the declared defaults survive. Reading happens
+/// once at startup on a small object, and nothing here is published trimmed, so the cost of
+/// giving up the generated path on this side is nil. Writing still uses the generated context.
+/// </summary>
+internal static class JsonRead
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+}
 
 /// <summary>
 /// Loads and saves <see cref="LumnSettings"/> to %APPDATA%\Lumn\config.json.
@@ -24,8 +52,8 @@ internal sealed partial class LumnJsonContext : JsonSerializerContext;
 ///    degrades to defaults with a warning in the log. An ambient light utility that
 ///    refuses to start because of a stray comma would be indefensible.
 ///
-/// Serialisation uses a source-generated context: no reflection, faster cold start, and no
-/// surprises if the assembly is ever trimmed.
+/// Writing uses a source-generated context: no reflection, faster cold start, and no surprises
+/// if the assembly is ever trimmed. Reading deliberately does not; see JsonRead for why.
 /// </summary>
 public sealed class SettingsStore
 {
@@ -54,7 +82,7 @@ public sealed class SettingsStore
                 return LumnSettings.Default;
             }
 
-            var loaded = JsonSerializer.Deserialize(json, LumnJsonContext.Default.LumnSettings);
+            var loaded = JsonSerializer.Deserialize<LumnSettings>(json, JsonRead.Options);
             if (loaded is null)
             {
                 Log.Warn("Config deserialised to null; using defaults.");

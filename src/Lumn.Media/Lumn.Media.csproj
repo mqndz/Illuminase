@@ -1,6 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Lumn.Media</RootNamespace>
+    <!--
+      This project is the one place that calls the SMTC and WIC WinRT APIs directly, which
+      are annotated as requiring 10.0.19041.0. The solution-wide floor in Directory.Build.props
+      stays at 10.0.17763.0 deliberately (so the rest of the app still loads on older Windows
+      10 builds) - raising it here only, to match the TFM, is what lets this project's own
+      WinRT calls compile without a platform-compatibility warning. Callers outside this
+      project reach these APIs only through NowPlayingSession, which is itself marked
+      [SupportedOSPlatform] and only ever constructed behind an OperatingSystem.
+      IsWindowsVersionAtLeast(10, 0, 19041) check in AppHost.
+    -->
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Lumn.Core\Lumn.Core.csproj" />

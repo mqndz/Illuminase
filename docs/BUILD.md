@@ -94,17 +94,36 @@ need a GPU and a sound device, so they are covered by the manual checklist in
 
 ## Installer
 
-Not built yet. The intended route is [Velopack](https://velopack.io/), installed as a global
-.NET tool:
+Built with [Velopack](https://velopack.io/), installed as a local .NET tool (`.config/dotnet-tools.json`,
+already committed):
 
 ```bash
-dotnet tool install --global vpk
-vpk pack --packId Lumn --packVersion 0.5.0 --packDir publish/standalone --mainExe Lumn.exe
+dotnet tool restore
+pwsh ./scripts/build-installer.ps1
 ```
+
+The script publishes a self-contained, ReadyToRun `win-x64` build and packs it with `vpk`. Output
+lands in `Releases/`: `Lumn-win-Setup.exe` (the installer), `Lumn-win-Portable.zip`, and the
+`.nupkg`/`RELEASES` files a future update feed would serve.
 
 Velopack was chosen over WiX/MSI because it produces a **per-user** installer that needs no
 administrator rights, and supports delta updates — the closest Windows equivalent to the Sparkle
-updater the macOS original uses. See `REFERENCE_ANALYSIS.md` §6.
+updater the macOS original uses. See `REFERENCE_ANALYSIS.md` §6. `--instLocation PerUser` is
+passed explicitly so the installer never prompts for or requires elevation, matching this
+project's own no-admin-rights build environment as well as the target user's machine.
+
+**WPF integration note:** Velopack needs `VelopackApp.Build().Run()` to execute before anything
+else in the process, including WPF's own startup — so `Lumn.App.csproj` reclassifies `App.xaml`
+from `ApplicationDefinition` to `Page` and `Program.cs` supplies an explicit `Main()` that calls
+it first, then constructs and runs the WPF `Application`. This is a no-op on every launch except
+the ones the installer performs for its install/update/uninstall hooks.
+
+Verified end to end on this machine: `scripts/build-installer.ps1` runs to completion with no
+UAC prompt, and `vpk pack` confirms the `VelopackApp.Run()` call is present
+(`Verified VelopackApp.Run() in 'System.Void Lumn.App.Program::Main()'`) before producing
+`Lumn-win-Setup.exe`. Running the resulting installer and exercising install/uninstall end to
+end is part of the manual checklist in `docs/TESTING.md` rather than this build script, since it
+actually installs the application.
 
 ## Troubleshooting the build
 

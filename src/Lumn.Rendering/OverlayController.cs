@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Lumn.Core;
 using Lumn.Core.Audio;
+using Lumn.Core.Colors;
 using Lumn.Core.Displays;
 using Lumn.Core.Settings;
 using static Lumn.Rendering.Interop.NativeMethods;
@@ -42,6 +43,7 @@ public sealed class OverlayController : IDisposable
     private GraphicsDevice? _gfx;
     private volatile bool _running;
     private volatile bool _rebuildRequested = true;
+    private volatile bool _disposed;
 
     /// <summary>
     /// True once the settled frame has been presented while idle, so the loop does not keep
@@ -55,6 +57,8 @@ public sealed class OverlayController : IDisposable
     private IReadOnlyList<DisplayInfo> _displays = [];
     private bool _onBattery;
     private bool _paused;
+    private RgbColor? _mediaPrimary;
+    private RgbColor? _mediaSecondary;
 
     /// <summary>Raised on the render thread when the device is lost and rebuilt.</summary>
     public event Action? DeviceRecreated;
@@ -88,7 +92,7 @@ public sealed class OverlayController : IDisposable
             _previewAttachRequested = true;
             _previewDetachRequested = false;
         }
-        _wake.Set();
+        Wake();
     }
 
     /// <summary>
@@ -99,7 +103,7 @@ public sealed class OverlayController : IDisposable
     public void SetPreviewVisible(bool visible)
     {
         _previewVisible = visible;
-        _wake.Set();
+        Wake();
     }
 
     private volatile bool _previewVisible = true;
@@ -112,7 +116,7 @@ public sealed class OverlayController : IDisposable
             _pendingPreviewHeight = height;
             _previewResizeRequested = true;
         }
-        _wake.Set();
+        Wake();
     }
 
     /// <summary>
@@ -126,7 +130,7 @@ public sealed class OverlayController : IDisposable
             _previewDetachRequested = true;
             _previewAttachRequested = false;
         }
-        _wake.Set();
+        Wake();
 
         // Give the render thread a moment to actually let go. A short bounded wait rather
         // than a handshake: worst case the surface is torn down on the next frame anyway.
@@ -230,7 +234,7 @@ public sealed class OverlayController : IDisposable
     {
         if (!_running) return;
         _running = false;
-        _wake.Set();
+        Wake();
         _stopped.Wait(TimeSpan.FromSeconds(3));
     }
 
@@ -249,7 +253,7 @@ public sealed class OverlayController : IDisposable
             _settings = settings;
             if (displayChanged || gpuChanged) _rebuildRequested = true;
         }
-        _wake.Set();
+        Wake();
     }
 
     public void UpdateDisplays(IReadOnlyList<DisplayInfo> displays)
@@ -259,19 +263,34 @@ public sealed class OverlayController : IDisposable
             _displays = displays;
             _rebuildRequested = true;
         }
-        _wake.Set();
+        Wake();
     }
 
     public void UpdateAudio(in AudioSignal signal)
     {
         lock (_stateLock) _audio = signal;
-        _wake.Set();
+        Wake();
+    }
+
+    /// <summary>
+    /// Overrides the configured lighting colours with an album-art palette, or clears the
+    /// override back to the configured colours when either argument is null. Mirrors
+    /// <see cref="UpdateAudio"/>: callable from any thread, applied on the next frame.
+    /// </summary>
+    public void UpdateMediaColors(RgbColor? primary, RgbColor? secondary)
+    {
+        lock (_stateLock)
+        {
+            _mediaPrimary = primary;
+            _mediaSecondary = secondary;
+        }
+        Wake();
     }
 
     public void SetOnBattery(bool onBattery)
     {
         lock (_stateLock) _onBattery = onBattery;
-        _wake.Set();
+        Wake();
     }
 
     /// <summary>
@@ -282,7 +301,7 @@ public sealed class OverlayController : IDisposable
     {
         lock (_stateLock) _paused = paused;
         _engine.TargetMasterIntensity = paused ? 0f : 1f;
-        _wake.Set();
+        Wake();
     }
 
     // -- Render thread ---------------------------------------------------------------------
@@ -313,6 +332,7 @@ public sealed class OverlayController : IDisposable
                 LumnSettings settings;
                 AudioSignal audio;
                 bool onBattery, paused;
+                RgbColor? mediaPrimary, mediaSecondary;
 
                 lock (_stateLock)
                 {
@@ -320,6 +340,8 @@ public sealed class OverlayController : IDisposable
                     audio = _audio;
                     onBattery = _onBattery;
                     paused = _paused;
+                    mediaPrimary = _mediaPrimary;
+                    mediaSecondary = _mediaSecondary;
                 }
 
                 if (_rebuildRequested)
@@ -337,7 +359,7 @@ public sealed class OverlayController : IDisposable
                 var dt = (float)((nowTicks - lastTicks) / (double)Stopwatch.Frequency);
                 lastTicks = nowTicks;
 
-                var frame = _engine.Advance(settings, audio, dt, onBattery);
+                var frame = _engine.Advance(settings, audio, dt, onBattery, mediaPrimary, mediaSecondary);
 
                 var lightingOff = !settings.General.LightingEnabled;
                 var fullyFaded = frame.Intensity <= 0.001f;
@@ -379,7 +401,8 @@ public sealed class OverlayController : IDisposable
 
                     MeasuredFps = 0;
                     framesInWindow = 0;
-                    _wake.WaitOne(_previewSurface is not null ? 33 : 250);
+                    var waitMs = _previewSurface is not null ? 33 : 250;
+                    _wake.WaitOne(waitMs);
                     lastTicks = clock.ElapsedTicks;
                     fpsWindowStart = lastTicks;
                     continue;
@@ -619,9 +642,31 @@ public sealed class OverlayController : IDisposable
         _targets.Clear();
     }
 
+    /// <summary>
+    /// Wakes the render thread. Safe to call after disposal, because teardown callbacks can
+    /// arrive late: WPF destroys the settings window's preview host during dispatcher
+    /// shutdown, which is after AppHost has already disposed this controller.
+    /// </summary>
+    private void Wake()
+    {
+        if (_disposed) return;
+
+        try
+        {
+            _wake.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Raced with Dispose on another thread. Nothing left to wake.
+        }
+    }
+
     public void Dispose()
     {
+        // Stop() first, while the handle is still live -- it needs Wake() to get the render
+        // thread out of its wait. Only then is it safe to mark the controller disposed.
         Stop();
+        _disposed = true;
         _wake.Dispose();
         _stopped.Dispose();
     }

@@ -9,6 +9,9 @@
         <views:EnumToBoolConverter x:Key="EnumToBool" />
         <views:LevelToWidthConverter x:Key="LevelToWidth" />
         <views:InverseBoolConverter x:Key="InverseBool" />
+        <views:ByteArrayToImageConverter x:Key="ByteArrayToImage" />
+        <views:PlayPauseGlyphConverter x:Key="PlayPauseGlyph" />
+        <views:BoolToVisibilityConverter x:Key="BoolToVisibility" />
 
         <!-- One meter row: label, bar, and the same bar drawn as a filled overlay. -->
         <Style x:Key="MeterTrack" TargetType="Border">
@@ -127,7 +130,7 @@
                             <Run Text="Pulse" FontWeight="SemiBold" /><Run Text=" follows overall loudness. " />
                             <Run Text="Beat" FontWeight="SemiBold" /><Run Text=" pulses on detected onsets. " />
                             <Run Text="Spectrum" FontWeight="SemiBold" /><Run Text=" sends bass to the bottom edge, mids to the sides and treble to the top. " />
-                            <Run Text="Full Reactive" FontWeight="SemiBold" /><Run Text=" combines all of them and moves the gradient with the bass." />
+                            <Run Text="Full Reactive" FontWeight="SemiBold" /><Run Text=" listens to the shape of the music rather than its volume: bass moves the edge in broad swells, mids send a waveform travelling around it, and each beat leaves a peak where it landed. Repeated hits build on each other before releasing." />
                         </TextBlock>
                     </Border>
 
@@ -137,18 +140,136 @@
                                  Minimum="0" Maximum="1"
                                  Value="{Binding Sensitivity, Mode=TwoWay}" />
 
-                    <c:SliderRow Header="Beat sensitivity" Margin="0"
+                    <c:SliderRow Header="Beat sensitivity"
                                  Description="How readily an onset counts as a beat. Too high finds beats in noise."
                                  LowLabel="Strict" HighLabel="Eager"
                                  Minimum="0" Maximum="1"
                                  Value="{Binding BeatSensitivity, Mode=TwoWay}" />
+
+                    <c:SettingRow Header="Visualiser style"
+                                  Description="How Full Reactive moves. Each style weights the frequency bands and transients differently, so they behave differently rather than just looking different."
+                                  IsEnabled="{Binding IsLifelikeMode}">
+                        <ComboBox Style="{StaticResource LumnComboBox}" MinWidth="180"
+                                  SelectedValuePath="Tag"
+                                  SelectedValue="{Binding VisualizerStyle, Mode=TwoWay}">
+                            <ComboBoxItem Content="Flow" Tag="{x:Static s:VisualizerStyle.Flow}" />
+                            <ComboBoxItem Content="Wave" Tag="{x:Static s:VisualizerStyle.Wave}" />
+                            <ComboBoxItem Content="Spike" Tag="{x:Static s:VisualizerStyle.Spike}" />
+                            <ComboBoxItem Content="Hybrid" Tag="{x:Static s:VisualizerStyle.Hybrid}" />
+                        </ComboBox>
+                    </c:SettingRow>
+
+                    <Border Background="#141B2233" CornerRadius="8" Padding="14,11" Margin="0,0,0,20"
+                            IsEnabled="{Binding IsLifelikeMode}">
+                        <TextBlock Style="{StaticResource Text.Caption}" Foreground="{StaticResource Brush.TextSecondary}">
+                            <Run Text="Flow" FontWeight="SemiBold" /><Run Text=" is liquid and restrained, led by the bass. " />
+                            <Run Text="Wave" FontWeight="SemiBold" /><Run Text=" wraps an elegant waveform around the display. " />
+                            <Run Text="Spike" FontWeight="SemiBold" /><Run Text=" reacts sharply to percussion. " />
+                            <Run Text="Hybrid" FontWeight="SemiBold" /><Run Text=" moves between all three as the music changes, and is the one to leave it on." />
+                        </TextBlock>
+                    </Border>
+
+                    <c:SliderRow Header="Motion depth" Margin="0"
+                                 Description="How far the edge is allowed to deform. Lower it if the movement pulls your eye away from what is on screen."
+                                 LowLabel="Restrained" HighLabel="Expressive"
+                                 Minimum="0" Maximum="1"
+                                 IsEnabled="{Binding IsLifelikeMode}"
+                                 Value="{Binding MotionDepth, Mode=TwoWay}" />
                 </StackPanel>
+            </Border>
+
+            <!-- ==================== Visualiser test (development only) ==================== -->
+
+            <StackPanel Visibility="{Binding IsDevMode, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="VISUALISER TEST" Style="{StaticResource Text.SectionLabel}" />
+                <Border Style="{StaticResource Card}" Margin="0,0,0,26">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Text.Caption}" Margin="0,0,0,18"
+                                   Foreground="{StaticResource Brush.TextSecondary}"
+                                   Text="Development controls, shown because Lumn was started with --dev. Simulated audio replaces the live analyser so the visualiser can be driven deliberately; nothing here is saved." />
+
+                        <c:SettingRow Header="Simulate music"
+                                      Description="Feed the visualiser a synthetic signal instead of what your speakers are playing.">
+                            <ToggleButton Style="{StaticResource LumnToggle}"
+                                          IsChecked="{Binding SimulateMusic, Mode=TwoWay}" />
+                        </c:SettingRow>
+
+                        <c:SettingRow Header="Automatic beats"
+                                      Description="Off leaves the simulator silent between manual peaks."
+                                      IsEnabled="{Binding SimulateMusic}">
+                            <ToggleButton Style="{StaticResource LumnToggle}"
+                                          IsChecked="{Binding SimulateAutoBeats, Mode=TwoWay}" />
+                        </c:SettingRow>
+
+                        <c:SliderRow Header="Simulated energy"
+                                     Description="How intense the imaginary music is. At zero the edge should still drift."
+                                     LowLabel="Mellow" HighLabel="Driving"
+                                     Minimum="0" Maximum="1"
+                                     IsEnabled="{Binding SimulateMusic}"
+                                     Value="{Binding SimulatedEnergy, Mode=TwoWay}" />
+
+                        <c:SettingRow Header="Trigger peak" Margin="0"
+                                      Description="Fires one strong transient. Press it three times in quick succession: the response should build each time and then release, rather than repeating the same flash.">
+                            <Button Style="{StaticResource LumnButton}" Padding="16,7" Content="Peak"
+                                    Command="{Binding TriggerPeakCommand}" />
+                        </c:SettingRow>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- ==================== Now playing ==================== -->
+
+            <TextBlock Text="NOW PLAYING" Style="{StaticResource Text.SectionLabel}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,26">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="56" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="56" Height="56" CornerRadius="8"
+                            Background="{StaticResource Brush.SurfaceRaised}" ClipToBounds="True"
+                            VerticalAlignment="Center">
+                        <Image Source="{Binding NowPlayingArtworkBytes, Converter={StaticResource ByteArrayToImage}}"
+                               Stretch="UniformToFill" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding NowPlayingTitle}" Style="{StaticResource Text.Body}"
+                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Style="{StaticResource Text.Caption}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding NowPlayingArtist, Mode=OneWay}" />
+                            <Run Text=" — " />
+                            <Run Text="{Binding NowPlayingSource, Mode=OneWay}" />
+                        </TextBlock>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Style="{StaticResource LumnButton}" Padding="10,6" Content="&#xE892;"
+                                    ToolTip="Previous" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                    Command="{Binding RequestSkipPreviousCommand}"
+                                    IsEnabled="{Binding CanSkipPrevious}" />
+                            <Button Style="{StaticResource LumnButton}" Padding="10,6" Margin="6,0,0,0"
+                                    Content="{Binding IsNowPlayingPlaying, Converter={StaticResource PlayPauseGlyph}}"
+                                    ToolTip="Play / pause" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                    Command="{Binding RequestPlayPauseCommand}" />
+                            <Button Style="{StaticResource LumnButton}" Padding="10,6" Margin="6,0,0,0" Content="&#xE893;"
+                                    ToolTip="Next" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                    Command="{Binding RequestSkipNextCommand}"
+                                    IsEnabled="{Binding CanSkipNext}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Background="#141B2233" CornerRadius="8" Padding="14,11" Margin="0,-14,0,26">
+                <TextBlock Style="{StaticResource Text.Caption}" Foreground="{StaticResource Brush.TextSecondary}"
+                           Text="Lumn reads and controls whatever app currently owns Windows' now-playing session - Spotify, a browser, or anything else that registers with it - through the built-in System Media Transport Controls. No login, no Spotify-specific integration, and no network requests are involved." />
             </Border>
 
             <!-- ==================== Album colours ==================== -->
 
             <TextBlock Text="ALBUM COLOURS" Style="{StaticResource Text.SectionLabel}" />
-            <Border Style="{StaticResource Card}">
+            <Border Style="{StaticResource Card}" Margin="0,0,0,26">
                 <StackPanel>
                     <c:SettingRow Header="Use album artwork colours"
                                   Description="Takes the palette from the artwork of the current track and eases the light toward it.">
@@ -162,14 +283,17 @@
                         <ToggleButton Style="{StaticResource LumnToggle}"
                                       IsChecked="{Binding OverrideAlbumColors, Mode=TwoWay}" />
                     </c:SettingRow>
-
-                    <!-- Honest about the current state rather than presenting a control that
-                         quietly does nothing yet. -->
-                    <Border Background="#22FBBF24" CornerRadius="8" Padding="14,11" Margin="0,18,0,0">
-                        <TextBlock Style="{StaticResource Text.Caption}" Foreground="{StaticResource Brush.Warning}"
-                                   Text="Not yet implemented in this build. Album-art colour extraction arrives with the now-playing integration; until then these switches are saved but have no effect, and the light uses your chosen colours." />
-                    </Border>
                 </StackPanel>
+            </Border>
+
+            <TextBlock Text="FLOATING CARD" Style="{StaticResource Text.SectionLabel}" />
+            <Border Style="{StaticResource Card}">
+                <c:SettingRow Header="Show now-playing card"
+                              Description="A small always-on-top window with artwork and transport controls, positioned in the corner of your screen."
+                              Margin="0">
+                    <ToggleButton Style="{StaticResource LumnToggle}"
+                                  IsChecked="{Binding ShowNowPlayingCard, Mode=TwoWay}" />
+                </c:SettingRow>
             </Border>
 
         </StackPanel>

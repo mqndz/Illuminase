@@ -89,6 +89,9 @@
                     <RadioButton x:Name="NavMusic" Style="{StaticResource NavItem}"
                                  Content="Music" GroupName="Nav"
                                  Checked="OnNavChanged" Tag="Music" />
+                    <RadioButton x:Name="NavProfiles" Style="{StaticResource NavItem}"
+                                 Content="Profiles" GroupName="Nav"
+                                 Checked="OnNavChanged" Tag="Profiles" />
                     <RadioButton x:Name="NavDisplay" Style="{StaticResource NavItem}"
                                  Content="Display" GroupName="Nav"
                                  Checked="OnNavChanged" Tag="Display" />
@@ -122,6 +125,7 @@
                     <pages:GeneralPage x:Name="PageGeneral" />
                     <pages:LightingPage x:Name="PageLighting" Visibility="Collapsed" />
                     <pages:MusicPage x:Name="PageMusic" Visibility="Collapsed" />
+                    <pages:ProfilesPage x:Name="PageProfiles" Visibility="Collapsed" />
                     <pages:DisplayPage x:Name="PageDisplay" Visibility="Collapsed" />
                     <pages:PerformancePage x:Name="PagePerformance" Visibility="Collapsed" />
                     <pages:AboutPage x:Name="PageAbout" Visibility="Collapsed" />

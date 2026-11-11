@@ -58,7 +58,7 @@
                     <TextBlock Style="{StaticResource Text.Caption}" Margin="0,8,0,0"
                                Text="• Nothing is drawn on the lock screen. Windows gives third-party applications no lock-screen surface." />
                     <TextBlock Style="{StaticResource Text.Caption}" Margin="0,8,0,0"
-                               Text="• Album-art colours and now-playing information are not in this build yet." />
+                               Text="• Now-playing metadata and artwork depend on the source app publishing them to Windows' System Media Transport Controls. Not every app does, or does so completely - when that happens Lumn falls back to your configured colours rather than guessing." />
                 </StackPanel>
             </Border>
 
@@ -72,16 +72,22 @@
                     </c:SettingRow>
 
                     <c:SettingRow Header="Check for updates"
-                                  Description="No update feed is configured in this build, so there is nothing to check against.">
+                                  Description="No update feed is configured in this build, so there is nothing to check against. Download a newer installer from the releases page to upgrade.">
                         <Button Style="{StaticResource LumnButton}" Content="Check"
                                 Click="OnCheckForUpdates" />
                     </c:SettingRow>
 
                     <c:SettingRow Header="Reset all settings"
-                                  Description="Restores every option to its default. Your profiles are left alone."
-                                  Margin="0">
+                                  Description="Restores every option to its default. Your profiles are left alone.">
                         <Button Style="{StaticResource LumnButton}" Content="Reset"
                                 Command="{Binding ResetToDefaultsCommand}" />
+                    </c:SettingRow>
+
+                    <c:SettingRow Header="Remove all Lumn data"
+                                  Description="Deletes settings, profiles and logs, then quits. The installed application itself is left in place - uninstall it separately if you want that gone too."
+                                  Margin="0">
+                        <Button Style="{StaticResource LumnButton}" Content="Remove and quit"
+                                Click="OnRemoveAllData" />
                     </c:SettingRow>
 
                     <Border x:Name="UpdateMessage" Background="#141B2233" CornerRadius="8"

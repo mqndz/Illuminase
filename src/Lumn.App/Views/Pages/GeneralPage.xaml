@@ -40,6 +40,16 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Text="MOTION" Style="{StaticResource Text.SectionLabel}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,26">
+                <c:SettingRow Header="Reduced motion"
+                              Description="Springs, magnetic buttons, hover expansion and the notch's liquid shape all become quick simple fades instead."
+                              Margin="0">
+                    <ToggleButton Style="{StaticResource LumnToggle}"
+                                  IsChecked="{Binding ReducedMotion, Mode=TwoWay}" />
+                </c:SettingRow>
+            </Border>
+
             <TextBlock Text="AUTOMATIC PAUSING" Style="{StaticResource Text.SectionLabel}" />
             <Border Style="{StaticResource Card}">
                 <StackPanel>

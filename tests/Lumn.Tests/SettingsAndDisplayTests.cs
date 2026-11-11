@@ -53,6 +53,8 @@ public class SettingsStoreTests : IDisposable
             {
                 SyncMode = MusicSyncMode.Spectrum,
                 Sensitivity = 0.9,
+                Style = VisualizerStyle.Spike,
+                MotionDepth = 0.28,
                 OverrideAlbumColors = true,
             },
             Display = new DisplaySettings
@@ -78,6 +80,8 @@ public class SettingsStoreTests : IDisposable
         Assert.Equal(AnimationMode.Rainbow, loaded.Lighting.Animation);
         Assert.Equal(IdleBehavior.FadeOut, loaded.Lighting.IdleBehavior);
         Assert.Equal(MusicSyncMode.Spectrum, loaded.Music.SyncMode);
+        Assert.Equal(VisualizerStyle.Spike, loaded.Music.Style);
+        Assert.Equal(0.28, loaded.Music.MotionDepth, 6);
         Assert.True(loaded.Music.OverrideAlbumColors);
         Assert.Equal(@"\\.\DISPLAY2", loaded.Display.SelectedDeviceName);
         Assert.Equal(QualityLevel.High, loaded.Performance.Quality);
@@ -99,7 +103,43 @@ public class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_section_that_is_present_keeps_the_defaults_of_keys_it_does_not_mention()
+    {
+        // The failure this guards against is quiet and general: a config written by an older
+        // build has a section without a key that a later build added, and the loader hands back
+        // 0 or false instead of the default the property declares. Adding any setting to an
+        // existing section is enough to trigger it for every existing installation.
+        //
+        // The source-generated serialiser does exactly that, because it cannot assign init-only
+        // properties after construction and so emits one object initialiser covering all of
+        // them at once. Reading therefore goes through the reflection-based serialiser; see
+        // JsonRead in SettingsStore.
+        File.WriteAllText(_path,
+            "{\n" +
+            "  \"schemaVersion\": 1,\n" +
+            "  \"music\": { \"syncMode\": \"FullReactive\", \"sensitivity\": 0.5 },\n" +
+            "  \"lighting\": { \"glow\": 0.25 }\n" +
+            "}\n");
+
+        var loaded = new SettingsStore(_path).Load();
+
+        // What the file did say.
+        Assert.Equal(MusicSyncMode.FullReactive, loaded.Music.SyncMode);
+        Assert.Equal(0.5, loaded.Music.Sensitivity, 6);
+        Assert.Equal(0.25, loaded.Lighting.Glow, 6);
+
+        // What it did not, including the two settings the visualiser added.
+        Assert.Equal(VisualizerStyle.Hybrid, loaded.Music.Style);
+        Assert.Equal(0.6, loaded.Music.MotionDepth, 6);
+        Assert.Equal(0.55, loaded.Music.BeatSensitivity, 6);
+        Assert.True(loaded.Music.UseAlbumArtColors);
+        Assert.Equal(0.35, loaded.Lighting.Thickness, 6);
+        Assert.Equal("#7C3AED", loaded.Lighting.PrimaryColor);
+    }
+
+    [Fact]
     public void Corrupt_file_falls_back_and_is_quarantined()
+
     {
         // A settings file that cannot be parsed must not stop an ambient light utility from
         // starting, and the unreadable original should be preserved rather than overwritten.

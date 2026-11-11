@@ -107,6 +107,14 @@
     <CornerRadius x:Key="Radius.Large">14</CornerRadius>
     <CornerRadius x:Key="Radius.Pill">999</CornerRadius>
 
+    <!-- ==================== Control sizes ==================== -->
+    <!-- One number for the Now Playing dock: the button's collapsed square AND the icon box
+         inside it (see IconDockButton/IconDockToggle in Controls.xaml). They have to stay
+         identical - an icon box that is not exactly the collapsed button size cannot centre
+         its glyph, which is what produced the off-centre icons the correction pass reported. -->
+
+    <sys:Double x:Key="Size.DockButton">40</sys:Double>
+
     <!-- ==================== Spacing ==================== -->
     <!-- A 4px base scale. Using named steps rather than arbitrary numbers is what keeps
          rhythm consistent between pages written at different times. -->
@@ -128,13 +136,19 @@
 
     <!-- ==================== Motion ==================== -->
     <!--
-        Two durations only. Anything the user initiated feels instant at 120 ms; anything
-        that happens on its own reads as intentional at 260 ms. More options than that and
-        the interface stops feeling like one thing.
+        Four durations. The original two - instant-feeling at 120 ms for anything the user
+        initiated, intentional-feeling at 260 ms for anything that happens on its own - still
+        cover most of the interface. Micro and Slow bracket them for the liquid-glass overhaul
+        (see Motion/SpringEasing.cs and Motion.xaml): a hover-reveal glyph settling in needs
+        something shorter than Fast, and a track-change or notch-settle tail reads as
+        deliberate rather than sluggish at Slow. Still four, not forty - the same reasoning
+        that kept this at two for as long as it did.
     -->
 
+    <Duration x:Key="Motion.Micro">0:0:0.08</Duration>
     <Duration x:Key="Motion.Fast">0:0:0.12</Duration>
     <Duration x:Key="Motion.Normal">0:0:0.26</Duration>
+    <Duration x:Key="Motion.Slow">0:0:0.42</Duration>
 
     <CubicEase x:Key="Ease.Out" EasingMode="EaseOut" />
     <CubicEase x:Key="Ease.InOut" EasingMode="EaseInOut" />
@@ -158,5 +172,10 @@
 
     <DropShadowEffect x:Key="Shadow.ContactPressed" BlurRadius="3" ShadowDepth="0.5"
                       Direction="270" Opacity="0.45" Color="#FF000000" />
+
+    <!-- Between Card and Popup: for the notch panel and hover-reveal expansions, which sit
+         above the page but below a true modal overlay. -->
+    <DropShadowEffect x:Key="Shadow.Floating" BlurRadius="37" ShadowDepth="9"
+                      Direction="270" Opacity="0.55" Color="#FF000000" />
 
 </ResourceDictionary>
