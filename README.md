@@ -6,7 +6,9 @@
 
 [![Illuminase for Windows: a soft light around the edge of the display that moves with your music](docs/assets/hero.jpg)](docs/assets/illuminase-launch.mp4)
 
-[Watch the launch video (54 s)](docs/assets/illuminase-launch.mp4) · [How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md)
+[Watch the launch video (54 s)](docs/assets/illuminase-launch.mp4) · [How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) 
+
+https://github.com/user-attachments/assets/7a468e1c-3839-447c-86b0-c83c15b25651
 
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![.NET 9](https://img.shields.io/badge/.NET-9-512BD4?logo=dotnet&logoColor=white)
