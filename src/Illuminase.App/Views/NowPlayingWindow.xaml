@@ -1,0 +1,251 @@
+<Window x:Class="Illuminase.App.Views.NowPlayingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:views="clr-namespace:Illuminase.App.Views"
+        xmlns:controls="clr-namespace:Illuminase.App.Views.Controls"
+        xmlns:motion="clr-namespace:Illuminase.App.Motion"
+        xmlns:vm="clr-namespace:Illuminase.App.ViewModels"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="Illuminase"
+        Width="1100" Height="720"
+        MinWidth="640" MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        WindowState="Maximized"
+        Background="{StaticResource Brush.Canvas}"
+        Foreground="{StaticResource Brush.Text}"
+        FontFamily="{StaticResource Font.Ui}"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True"
+        d:DataContext="{d:DesignInstance vm:SettingsViewModel}">
+
+    <!--
+        Same custom-chrome technique as SettingsWindow: WindowChrome reserves the caption
+        height and the title bar below draws it, so the window keeps native resize/snap/Aero
+        Shake while looking nothing like stock WPF chrome. Acrylic rather than Mica (see
+        WindowEffects.ApplyMica's acrylic parameter) for a glassier edge that suits the
+        immersive full-window feel - this governs only the window's own material, not the
+        static album-art glow drawn inside it.
+    -->
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="38"
+                            ResizeBorderThickness="6"
+                            CornerRadius="0"
+                            GlassFrameThickness="0"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <views:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="38" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ==================== Environment ==================== -->
+        <!--
+            One continuous canvas for the whole window - title bar included - rather than a
+            per-region backdrop (correction brief sections 13-14). Everything here is painted
+            with brushes on full-bleed Borders, never with sized shapes, and that is the whole
+            point of the layer:
+
+            a Border's brush is mapped to the Border's own bounds, so it cannot be clipped, so
+            it cannot produce a hard edge at any window size or DPI. The previous version drew
+            the album glow as a fixed 620x620 Ellipse inside three Grid rows that were far
+            shorter than 620 DIP. WPF's own layout clip (FrameworkElement.ArrangeCore sets
+            needsClipBounds whenever an element's unclipped desired size exceeds its arrange
+            slot) then guillotined the ellipse at the bottom of those rows - and THAT clip
+            edge, not the gradient's falloff, was the full-width "black box dividing the
+            screen" the correction pass kept failing to remove. Measured on the reported
+            screenshot: glow luminance 28-41 across the width at y=690, 6-10 everywhere at
+            y=706. Shrinking the ellipse (900 -> 620 last pass) could only ever move that
+            edge, never delete it. See docs/DESIGN_CORRECTION.md section 8.
+
+            Order matters: vignette, then album wash, then grain on top of both.
+        -->
+        <Grid Grid.RowSpan="2" IsHitTestVisible="False">
+
+            <!-- Depth: an extremely low-opacity vignette, static, no per-frame cost. -->
+            <Border>
+                <Border.Background>
+                    <RadialGradientBrush Center="0.5,0.42" RadiusX="0.75" RadiusY="0.75">
+                        <GradientStop Color="Transparent" Offset="0" />
+                        <GradientStop Color="#0C000000" Offset="0.8" />
+                        <GradientStop Color="#20000000" Offset="1" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <!-- The album's ambient light bleeding into the room. Colour-matched from the
+                 extracted palette and recomputed only on track change - see
+                 SettingsViewModel.UpdateNowPlayingGlow. The vertical radius is deliberately
+                 equal to the centre's own offset from the top (0.38 each), so the gradient
+                 reaches full transparency exactly as it meets the top edge and there is no
+                 seam against the title bar. -->
+            <Border Opacity="0.42"
+                    Visibility="{Binding HasNowPlayingSession, Converter={StaticResource BoolToVisibility}}">
+                <Border.Background>
+                    <RadialGradientBrush Center="0.5,0.38" GradientOrigin="0.5,0.38"
+                                         RadiusX="0.28" RadiusY="0.38">
+                        <GradientStop Color="{Binding NowPlayingGlowPrimary}" Offset="0" />
+                        <GradientStop Color="{Binding NowPlayingGlowSecondary}" Offset="0.55" />
+                        <GradientStop Color="Transparent" Offset="1" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <!-- A tiny tiled grain texture, so the large flat gradients above do not band. -->
+            <Border Opacity="0.045">
+                <Border.Background>
+                    <ImageBrush ImageSource="{x:Static controls:NoiseTexture.Tile}"
+                                TileMode="Tile" Viewport="0,0,64,64" ViewportUnits="Absolute"
+                                Stretch="None" />
+                </Border.Background>
+            </Border>
+        </Grid>
+
+        <!-- ==================== Title bar ==================== -->
+
+        <Grid Grid.Row="0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                         Fill="{StaticResource Brush.AccentGradient}" />
+                <TextBlock Text="Illuminase" Margin="10,0,0,0" VerticalAlignment="Center"
+                           FontSize="{StaticResource Font.Size.Body}" FontWeight="SemiBold"
+                           Foreground="{StaticResource Brush.Text}" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="MinimiseButton" Style="{StaticResource CaptionButton}"
+                        Content="&#xE921;" ToolTip="Minimise" Click="OnMinimise" />
+                <Button x:Name="MaximiseButton" Style="{StaticResource CaptionButton}"
+                        Content="&#xE922;" ToolTip="Maximise" Click="OnMaximise" />
+                <Button x:Name="CloseButton" Style="{StaticResource CaptionButtonClose}"
+                        Content="&#xE8BB;" ToolTip="Close to tray" Click="OnClose" />
+            </StackPanel>
+        </Grid>
+
+        <!-- ==================== Body ==================== -->
+
+        <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!--
+                Populated: a track is currently playing.
+
+                Artwork, metadata and transport are one coherent group (correction brief
+                section 15), centred in whatever space is left rather than pinned to hard-coded
+                rows. The Viewbox is only a safety net for very small windows: DownOnly means
+                it never scales anything up, and the group's natural height (~510 DIP) already
+                fits at 1280x720 and above, so at every realistic size nothing is resampled. It
+                exists so that below that the composition shrinks as a unit instead of hitting
+                the same layout clip that caused the divide above.
+            -->
+            <Viewbox Grid.Row="0" Stretch="Uniform" StretchDirection="DownOnly"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32,16,32,16"
+                     Visibility="{Binding HasNowPlayingSession, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel HorizontalAlignment="Center">
+
+                    <!-- Album art. Scale/opacity/blur here are driven by TrackChangeChoreographer
+                         in code-behind on every track change, not just bound statically - see
+                         NowPlayingWindow.xaml.cs. -->
+                    <Border x:Name="AlbumArtHost" Width="320" Height="320" CornerRadius="20"
+                            HorizontalAlignment="Center"
+                            Background="{StaticResource Brush.SurfaceRaised}"
+                            BorderBrush="{StaticResource Brush.Stroke}" BorderThickness="1"
+                            ClipToBounds="True" Effect="{StaticResource Shadow.Popup}">
+                        <Grid>
+                            <Image x:Name="AlbumArtImage" Stretch="UniformToFill" />
+                            <controls:CursorGlowOverlay />
+                        </Grid>
+                    </Border>
+
+                    <!-- Title / artist -->
+                    <StackPanel Margin="0,24,0,0" HorizontalAlignment="Center">
+                        <TextBlock x:Name="TitleText" Text="{Binding NowPlayingTitle}" Style="{StaticResource Text.Title}"
+                                   HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   MaxWidth="640" TextAlignment="Center" />
+                        <TextBlock x:Name="ArtistText" Text="{Binding NowPlayingArtist}" Style="{StaticResource Text.Body}"
+                                   Foreground="{StaticResource Brush.TextSecondary}" Margin="0,6,0,0"
+                                   HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   MaxWidth="640" TextAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Transport row: Previous / Play-Pause / Next only - no seek buttons, see
+                         Claude Plan.md decision 2. -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                Margin="0,28,0,0">
+                        <Button Style="{StaticResource TransportButtonHero}" Content="&#xE892;"
+                                ToolTip="Previous" Command="{Binding RequestSkipPreviousCommand}"
+                                IsEnabled="{Binding CanSkipPrevious}" />
+
+                        <!-- Play/Pause: an icon crossfade (spec §28) instead of an instant glyph
+                             swap - driven from code-behind (OnViewModelPropertyChanged), because
+                             PlayGlyph/PauseGlyph are page-level named elements, not template
+                             parts, so a Style.Trigger's Storyboard.TargetName cannot reach them.
+                             Plus MagneticBehavior (spec §10) - one of only two controls in the app
+                             that gets it, the other being the Settings pill below. -->
+                        <Button Style="{StaticResource TransportButtonHeroPrimary}" Margin="16,0"
+                                ToolTip="Play / pause" Command="{Binding RequestPlayPauseCommand}"
+                                motion:MagneticBehavior.IsEnabled="True">
+                            <Grid>
+                                <TextBlock x:Name="PlayGlyph" Text="&#xE768;" />
+                                <TextBlock x:Name="PauseGlyph" Text="&#xE769;" Opacity="0" />
+                            </Grid>
+                        </Button>
+
+                        <Button Style="{StaticResource TransportButtonHero}" Content="&#xE893;"
+                                ToolTip="Next" Command="{Binding RequestSkipNextCommand}"
+                                IsEnabled="{Binding CanSkipNext}" />
+                    </StackPanel>
+                </StackPanel>
+            </Viewbox>
+
+            <!-- Empty: nothing is playing. Honest, no fake data - see the About page's
+                 "Known limitations" and the update-check message for this project's existing
+                 tone on the same point. -->
+            <StackPanel Grid.Row="0"
+                        Visibility="{Binding HasNowPlayingSession, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="Nothing is playing" Style="{StaticResource Text.Heading}"
+                           Foreground="{StaticResource Brush.TextSecondary}"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="Play something and it will show up here." Style="{StaticResource Text.Caption}"
+                           HorizontalAlignment="Center" Margin="0,6,0,0" />
+            </StackPanel>
+
+            <!-- Icon dock: always visible, populated or not (Claude Plan.md, Part 1). -->
+            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center"
+                        Margin="0,0,0,40">
+                <!-- Candidate glyphs below are new to this codebase and not yet visually
+                     confirmed on this machine - see Claude Plan.md's pitfall list. -->
+                <Button x:Name="PaletteButton" Style="{StaticResource IconDockButton}"
+                        Content="&#xE790;" ToolTip="Lighting settings" Click="OnPaletteClick" />
+                <Button x:Name="WaveformButton" Style="{StaticResource IconDockButton}"
+                        Content="&#xE9E9;" ToolTip="Music settings" Margin="8,0,0,0" Click="OnWaveformClick" />
+                <ToggleButton x:Name="LightbulbButton" Style="{StaticResource IconDockToggle}"
+                              Content="&#xEA80;" ToolTip="Toggle lighting" Margin="8,0,0,0"
+                              IsChecked="{Binding LightingEnabled, Mode=TwoWay}" />
+                <Button x:Name="DisplayPrimaryButton" Style="{StaticResource IconDockButton}"
+                        Content="&#xE7F4;" ToolTip="This display only" Margin="8,0,0,0" Click="OnDisplayPrimaryClick" />
+                <Button x:Name="DisplaySelectedButton" Style="{StaticResource IconDockButton}"
+                        Content="&#xE7F8;" ToolTip="Selected display" Margin="8,0,0,0" Click="OnDisplaySelectedClick" />
+                <Button x:Name="DisplayAllButton" Style="{StaticResource IconDockButton}"
+                        Content="&#xE80A;" ToolTip="All displays" Margin="8,0,0,0" Click="OnDisplayAllClick" />
+                <Button x:Name="SettingsPillButton" Style="{StaticResource IconDockPill}"
+                        Content="Settings" ToolTip="Open settings" Margin="8,0,0,0" Click="OnSettingsPillClick"
+                        motion:MagneticBehavior.IsEnabled="True" />
+            </StackPanel>
+
+        </Grid>
+    </Grid>
+</Window>

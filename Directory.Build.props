@@ -1,10 +1,10 @@
 <Project>
 
   <!--
-    Shared build settings for every project in the Lumn for Windows solution.
+    Shared build settings for every project in the Illuminase for Windows solution.
 
     TargetFramework note: net9.0-windows10.0.19041.0 is required (rather than plain
-    net9.0-windows) so that the C#/WinRT projections are available - Lumn.Media needs
+    net9.0-windows) so that the C#/WinRT projections are available - Illuminase.Media needs
     Windows.Media.Control (SMTC) for now-playing. The 19041 (Windows 10 2004) floor is
     the lowest version that exposes the media-session APIs we rely on.
 
@@ -27,12 +27,12 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Product>Lumn for Windows</Product>
-    <Company>Lumn for Windows contributors</Company>
+    <Product>Illuminase for Windows</Product>
+    <Company>Illuminase for Windows contributors</Company>
     <Version>0.5.0</Version>
     <AssemblyVersion>0.5.0.0</AssemblyVersion>
     <FileVersion>0.5.0.0</FileVersion>
-    <Copyright>Copyright (c) 2026 Lumn for Windows contributors</Copyright>
+    <Copyright>Copyright (c) 2026 Illuminase for Windows contributors</Copyright>
   </PropertyGroup>
 
 </Project>

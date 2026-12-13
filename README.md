@@ -1,14 +1,12 @@
 <div align="center">
 
-# Lumn for Windows
+# Illuminase for Windows
 
 **Your screen, lit by your music.**
 
-[![Lumn for Windows: a soft light around the edge of the display that moves with your music](docs/assets/hero.jpg)](docs/assets/lumn-launch.mp4)
+[![Illuminase for Windows: a soft light around the edge of the display that moves with your music](docs/assets/hero.jpg)](docs/assets/illuminase-launch.mp4)
 
-[Watch the launch video (54 s)](docs/assets/lumn-launch.mp4) · [How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md)
-
-https://github.com/user-attachments/assets/8af40c1b-ee3e-49b8-a7b1-0b955b5eefdb
+[Watch the launch video (54 s)](docs/assets/illuminase-launch.mp4) · [How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md)
 
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![.NET 9](https://img.shields.io/badge/.NET-9-512BD4?logo=dotnet&logoColor=white)
@@ -17,16 +15,15 @@ https://github.com/user-attachments/assets/8af40c1b-ee3e-49b8-a7b1-0b955b5eefdb
 
 </div>
 
-Lumn paints a soft band of light around the inside edge of your display and lets whatever you
+Illuminase paints a soft band of light around the inside edge of your display and lets whatever you
 are listening to move it. Bass swells along the bottom, mids along the sides, treble across the
 top. The middle of the screen is never touched, every click goes straight through, and when
 nothing is playing it costs almost nothing to leave on.
 
-An independent Windows implementation of the [Lumn](https://www.trylumn.xyz/) concept for
-macOS. Not affiliated with, endorsed by, or derived from the original application; no
-proprietary code, assets or branding are reproduced. See
-[`docs/REFERENCE_ANALYSIS.md`](docs/REFERENCE_ANALYSIS.md) for what was studied and how it was
-adapted to Windows.
+Inspired by [Lumn](https://www.trylumn.xyz/) for macOS. Illuminase is an independent project,
+written from scratch for Windows. It is not affiliated with or endorsed by Lumn, and no code,
+assets or branding from it are used. See [`docs/REFERENCE_ANALYSIS.md`](docs/REFERENCE_ANALYSIS.md)
+for the features studied and how they were adapted to Windows.
 
 <div align="center">
 
@@ -59,9 +56,9 @@ from source. You need the **.NET 9 SDK** and nothing else: no Windows SDK, no Vi
 workloads.
 
 ```bash
-git clone https://github.com/mqndz/Lumn.git
-cd Lumn
-dotnet run --project src/Lumn.App
+git clone https://github.com/mqndz/Illuminase.git
+cd Illuminase
+dotnet run --project src/Illuminase.App
 ```
 
 To build the per-user installer yourself (no administrator rights needed to install it), see
@@ -69,13 +66,13 @@ To build the per-user installer yourself (no administrator rights needed to inst
 
 ## Use it
 
-Lumn starts lighting immediately and puts an icon in the notification area. Click it for
+Illuminase starts lighting immediately and puts an icon in the notification area. Click it for
 settings: colours, animation, music sync, displays, profiles. Closing the settings window does
 not stop the light; quit from the tray menu.
 
 Start it with `--minimised` to skip the settings window (the startup entry does this).
 
-Settings live in `%APPDATA%\Lumn\`:
+Settings live in `%APPDATA%\Illuminase\`:
 
 ```
 config.json     your settings
@@ -83,7 +80,7 @@ profiles/       named profiles
 logs/           rolling log, 3 files, 2 MB each
 ```
 
-Deleting that folder resets everything, or use About > Remove all Lumn data in the app.
+Deleting that folder resets everything, or use About > Remove all Illuminase data in the app.
 
 ## Requirements
 
@@ -119,35 +116,35 @@ tray and the settings window. The full reasoning is in
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ```
-src/Lumn.Core/        settings, Oklab colour engine, display enumeration, logging
-src/Lumn.Rendering/   D3D11 + DirectComposition, HLSL glow shader, lighting engine
-src/Lumn.Audio/       WASAPI loopback capture, FFT, band analysis, beat detection
-src/Lumn.Media/       now-playing via SMTC, album-art colour extraction
-src/Lumn.App/         WPF tray app, settings UI, notch panel
-tests/Lumn.Tests/     unit tests for the pure logic, plus a shader compile test
+src/Illuminase.Core/        settings, Oklab colour engine, display enumeration, logging
+src/Illuminase.Rendering/   D3D11 + DirectComposition, HLSL glow shader, lighting engine
+src/Illuminase.Audio/       WASAPI loopback capture, FFT, band analysis, beat detection
+src/Illuminase.Media/       now-playing via SMTC, album-art colour extraction
+src/Illuminase.App/         WPF tray app, settings UI, notch panel
+tests/Illuminase.Tests/     unit tests for the pure logic, plus a shader compile test
 docs/                 architecture, reference analysis, build, testing, privacy
 ```
 
-Dependencies point inward toward `Lumn.Core`, which references nothing but the framework.
+Dependencies point inward toward `Illuminase.Core`, which references nothing but the framework.
 
 ```bash
-dotnet build LumnWindows.sln
+dotnet build Illuminase.sln
 dotnet test
 ```
 
 ## Troubleshooting
 
-**The light does not appear.** Check `%APPDATA%\Lumn\logs\lumn.log`. If it reports falling back
+**The light does not appear.** Check `%APPDATA%\Illuminase\logs\illuminase.log`. If it reports falling back
 to the WARP software rasteriser, the graphics driver refused a hardware device. Update it.
 
 **The light does not react to music.** Open Settings → Music. The status line names the output
-device Lumn is listening to. Lumn hears what is *played*, so muting the system silences it too.
+device Illuminase is listening to. Illuminase hears what is *played*, so muting the system silences it too.
 
 **The bottom edge is partly hidden.** The Windows taskbar composites above the overlay. There is
 no way around this for a normal application.
 
 **Nothing shows over my game.** Exclusive-fullscreen applications composite past every other
-window. Lumn detects this and pauses; you can change that in Settings → General.
+window. Illuminase detects this and pauses; you can change that in Settings → General.
 
 **The light is on the wrong monitor.** Settings → Display. Resolutions there are in physical
 pixels, which on a scaled display are larger than the numbers Windows shows.
@@ -162,7 +159,7 @@ Lyrics are a possible future addition.
 
 ## Credits
 
-- Concept: [Lumn](https://www.trylumn.xyz/) for macOS
+- Inspired by [Lumn](https://www.trylumn.xyz/) for macOS
 - Launch video made with [/brag](https://github.com/latent-spaces/brag)
 - Rendering: [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) · Audio:
   [NAudio](https://github.com/naudio/NAudio) · Tray:

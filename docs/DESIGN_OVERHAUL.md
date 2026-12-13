@@ -38,7 +38,7 @@ No single main window — three WPF windows plus one raw-Win32 overlay:
   (260ms `CubicEase`) with no dwell/hysteresis logic.
 - **`NowPlayingCard.xaml`**, **`SettingsWindow.xaml`** — same Mica/`WindowChrome` technique,
   share the same `Theme/*.xaml` resources.
-- **`Lumn.Rendering/OverlayWindow.cs`** — the raw-Win32, click-through ambient edge-light
+- **`Illuminase.Rendering/OverlayWindow.cs`** — the raw-Win32, click-through ambient edge-light
   overlay. A separate feature from the notch; unrelated to this UI layer.
 
 Every WPF window in this app deliberately avoids `AllowsTransparency="true"` — it silently
@@ -57,14 +57,14 @@ anywhere in `Theme/Controls.xaml`, and no dedicated motion/spring-physics helper
 
 - `Card`, `IconDockButton`/`Toggle`/`Pill`, `TransportButtonHero(Primary)` — hand-built
   `ControlTemplate`s in `Theme/Controls.xaml`.
-- `GraphicsDevice`/`GlowSurface`/`OverlayController` (`Lumn.Rendering`) — the D3D11 +
+- `GraphicsDevice`/`GlowSurface`/`OverlayController` (`Illuminase.Rendering`) — the D3D11 +
   DirectComposition pipeline driving the physical ambient edge light. Runtime-compiled HLSL
   (`Vortice.D3DCompiler`, no `fxc.exe`/Windows SDK dependency) via `Glow.hlsl`.
 - `GlowPreview.cs` — an `HwndHost`-wrapped child window the settings page uses to embed a live
   `GlowSurface` preview. The reuse pattern for embedding D3D content in WPF, but a child HWND
   is an airspace hole: fine for an isolated preview, wrong for a surface that needs WPF content
   layered on top of it (see §6 below).
-- `PaletteExtractor` → `AlbumPalette`/`MediaColorSelector` (`Lumn.Core.Colors`) → consumed by
+- `PaletteExtractor` → `AlbumPalette`/`MediaColorSelector` (`Illuminase.Core.Colors`) → consumed by
   `AppHost.UpdateNowPlayingGlow` → `NowPlayingGlowPrimary/Secondary` on `SettingsViewModel` —
   the Oklab-based dominant-colour extraction already driving the physical edge light's colour.
 
@@ -135,7 +135,7 @@ behaviour below instead, which is inherently hover-gated.
 - **`TrackChangeChoreographer.cs`** — spec §7-8's album-art scale/blur/swap and a text
   settle-in pulse, wired into `NowPlayingWindow`.
 
-### The notch's liquid morph (`Lumn.Rendering` + `Views/Controls/MorphSurfaceImage.cs`)
+### The notch's liquid morph (`Illuminase.Rendering` + `Views/Controls/MorphSurfaceImage.cs`)
 
 The one part of the spec that genuinely required new rendering infrastructure, not just new
 WPF styling. Full detail in §6-7 below.

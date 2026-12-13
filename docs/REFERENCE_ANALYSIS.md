@@ -6,7 +6,7 @@
 
 > **Scope boundary.** This document records *what the product does and how it behaves*, observed from
 > its public marketing site. No proprietary source code, artwork, icons, wordmark, or licence
-> mechanism is copied or reproduced. Everything in `src/` is an independent implementation of the
+> mechanism is copied or reproduced. Everything in `src/` (the Illuminase app) is an independent implementation of the
 > general concept: an ambient perimeter light that reacts to system audio.
 
 ---
@@ -19,15 +19,14 @@ of the album art of whatever is playing, or move in time with the music. It is s
 purchase, runs from the menu bar, and is explicitly positioned as a *mood* accessory rather than a
 productivity tool.
 
-Marketing copy captured from the site:
+What the public site emphasises (paraphrased):
 
-| Copy | What it tells us |
-|---|---|
-| "Ambient lighting for your Mac, that syncs with all your songs — see your lights react every beat" | Beat-level reactivity is the headline feature, not just amplitude. |
-| "Make your Mac your mood" | Positioning: aesthetic/ambient, not utility. |
-| "Every part of the light is yours to move — the color it throws, whether it dances or holds still, how far it spills, how thick it sits" | Enumerates the four primary axes of control: **colour**, **animation on/off**, **spread/glow**, **thickness**. |
-| "whisper along the bezel to a wash that fills the whole room" | The thickness/glow range must span from a barely-there rim to a large ambient wash. |
-| "Install in five steps" / "No installer, no account" | Frictionless setup; no sign-in, no cloud. |
+- **Beat-level reactivity** is the headline feature, not just following volume.
+- **Positioning is aesthetic, not productivity:** the light is a mood accessory.
+- **Four axes of control:** colour, animation on or off, how far the glow spreads, and how thick
+  the band is.
+- **A wide range** from a barely-there rim to a wash that lights the room.
+- **Frictionless setup:** no account, no cloud.
 
 ## 2. Feature inventory
 

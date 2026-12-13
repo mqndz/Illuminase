@@ -1,4 +1,4 @@
-# Architecture — Lumn for Windows
+# Architecture — Illuminase for Windows
 
 **Status:** Phases 1–8 implemented (scaffold, overlay, renderer, tray + settings UI, audio,
 media/now-playing, profiles, expanded testing), plus the installer.
@@ -80,7 +80,7 @@ The notch now uses that same behaviour as a feature rather than suffering it. `N
 `AllowsTransparency` window sized to its *expanded* footprint and never resized, but at rest it
 draws only a small capsule. Because the surrounding pixels are alpha-0, they are not hit-tested,
 so an always-on-top window measuring 498×176 DIP swallows clicks only in the ~205×33 region where
-you can actually see it - verified with `WindowFromPoint`, which returns Lumn inside the capsule
+you can actually see it - verified with `WindowFromPoint`, which returns Illuminase inside the capsule
 and the window underneath everywhere else. Hover detection does not rely on this at all: `AppHost`
 polls the cursor against a rectangle, so there is no dependence on the window receiving input.
 
@@ -95,27 +95,27 @@ genuinely needs the GPU, still uses DirectComposition and is not a WPF window at
 
 ```
                           ┌────────────────────────────┐
-                          │        Lumn.App (WPF)      │
+                          │        Illuminase.App (WPF)      │
                           │  tray · settings · preview │
                           └─────┬───────────────┬──────┘
                                 │ settings      │ hosts
                                 ▼               ▼
    ┌──────────────┐      ┌──────────────┐   ┌────────────────┐
-   │  Lumn.Audio  │─────▶│  Lumn.Core   │──▶│ Lumn.Rendering │
+   │  Illuminase.Audio  │─────▶│  Illuminase.Core   │──▶│ Illuminase.Rendering │
    │ WASAPI · FFT │ sig  │ settings     │   │ D3D11 · DComp  │
    │ beat detect  │      │ colour/Oklab │   │ HLSL · overlay │
    └──────────────┘      │ displays     │   └────────────────┘
                          └──────────────┘
                                 ▲
                          ┌──────┴───────┐
-                         │  Lumn.Media  │
+                         │  Illuminase.Media  │
                          │ SMTC · art   │
                          └──────────────┘
 ```
 
-Dependencies point inward toward `Lumn.Core`. `Lumn.Core` references nothing but the framework.
+Dependencies point inward toward `Illuminase.Core`. `Illuminase.Core` references nothing but the framework.
 
-### 3.1 Overlay window (`Lumn.Rendering`)
+### 3.1 Overlay window (`Illuminase.Rendering`)
 
 One window per active display. Created as a raw Win32 window (registered class, no WPF, no
 WinForms) with:
@@ -140,7 +140,7 @@ still failed to reach the window underneath at all five points probed around the
 `WS_EX_LAYERED | WS_EX_TRANSPARENT` is the combination the window manager actually honours for
 cross-process pass-through.
 
-The compositing concern applies only to `UpdateLayeredWindow`, which Lumn never calls. A single
+The compositing concern applies only to `UpdateLayeredWindow`, which Illuminase never calls. A single
 `SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA)` marks the window opaque at the layered level
 — a layered window is not composited at all until its attributes have been set once — and leaves
 per-pixel alpha to the premultiplied DirectComposition swapchain. Verified by re-capturing the
@@ -245,7 +245,7 @@ Working set was stable across a 35-second hold, showing no obvious leak. Memory 
 the WPF framework and the two 1920×1200 swapchain buffers; it drops by roughly 110 MB when the
 settings window is closed.
 
-### 3.5 Displays (`Lumn.Core`)
+### 3.5 Displays (`Illuminase.Core`)
 
 `EnumDisplayMonitors` → `GetMonitorInfoW` → `GetDpiForMonitor` produce a `DisplayInfo` record
 carrying device name, **physical** bounds, DPI scale, refresh rate (`EnumDisplaySettingsW`), primary
@@ -256,7 +256,7 @@ A hidden message-only window handles `WM_DISPLAYCHANGE`, `WM_DPICHANGED`, `WM_SE
 `WM_POWERBROADCAST`, debounces them, and rebuilds the overlay set. Monitor disconnect tears down and
 recreates cleanly; it never throws.
 
-### 3.6 Audio (`Lumn.Audio`)
+### 3.6 Audio (`Illuminase.Audio`)
 
 ```
 WasapiLoopbackCapture (default render endpoint)
@@ -285,7 +285,7 @@ refractory period, which is far more reliable on real music than amplitude thres
 
 **The music-reactive visualiser.** Bands and beats alone can only make a border brighter or dimmer,
 which is why `MusicSyncMode.FullReactive` is built on a *field* instead: 256 samples of displacement
-and highlight around the perimeter, recomputed every frame by `Lumn.Rendering.PerimeterField`. Five
+and highlight around the perimeter, recomputed every frame by `Illuminase.Rendering.PerimeterField`. Five
 layers sum into it — an always-on procedural breath so the edge is never dead, a broad travelling
 bass swell, a mid-frequency waveform on coprime arc harmonics that never repeats, smoothed
 high-frequency detail with its own envelope follower per sample, and discrete transient impacts that
@@ -298,9 +298,9 @@ The other sync modes are deliberately literal and get only the baseline breath.
 `IMMNotificationClient` notifications restart capture on default-device change, device arrival or
 removal, and format change.
 
-### 3.7 Settings, configuration and storage (`Lumn.Core`)
+### 3.7 Settings, configuration and storage (`Illuminase.Core`)
 
-`%APPDATA%\Lumn\` — `config.json`, `profiles/`, `logs/`, `cache/`.
+`%APPDATA%\Illuminase\` — `config.json`, `profiles/`, `logs/`, `cache/`.
 
 Serialised with `System.Text.Json` using a **source-generated** context (no reflection, faster
 startup, trim-friendly). Writes are atomic: serialise to a temporary file, flush, then `File.Replace`
@@ -309,7 +309,7 @@ fall back to defaults rather than failing to load.
 
 No account, no cloud, no network access for configuration.
 
-### 3.8 Settings UI (`Lumn.App`)
+### 3.8 Settings UI (`Illuminase.App`)
 
 WPF, with a hand-built dark design system — no third-party control library, and no stock WPF chrome
 on any interactive control. `Theme/Tokens.xaml` holds the colour ramp, radii, spacing scale and
@@ -330,7 +330,7 @@ would need `fxc.exe` — not installed on this machine.
 HLSL is compiled at runtime via `D3DCompile` (`Vortice.D3DCompiler`) from an embedded resource. No
 `fxc.exe`, therefore no Windows SDK dependency, and the shader source stays readable in the repo.
 
-### 3.10 System tray (`Lumn.App`)
+### 3.10 System tray (`Illuminase.App`)
 
 `Hardcodet.NotifyIcon.Wpf`, so the tray menu is a fully templated WPF menu matching the rest of the
 design rather than a stock Win32 popup. The application uses `ShutdownMode.OnExplicitShutdown`:

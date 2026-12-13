@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 <#
-    Builds a distributable Lumn installer with Velopack (vpk).
+    Builds a distributable Illuminase installer with Velopack (vpk).
 
     Chosen over WiX/MSI specifically because it produces a per-user install that needs no
     administrator rights - see docs/BUILD.md's Installer section and
@@ -27,13 +27,13 @@ try {
         $Version = $Matches[1]
     }
 
-    Write-Host "Building Lumn installer, version $Version" -ForegroundColor Cyan
+    Write-Host "Building Illuminase installer, version $Version" -ForegroundColor Cyan
 
     $publishDir = Join-Path $repoRoot 'publish\standalone'
     if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
 
     Write-Host "`n-- Publishing a self-contained, ReadyToRun build --" -ForegroundColor Cyan
-    dotnet publish (Join-Path $repoRoot 'src\Lumn.App') `
+    dotnet publish (Join-Path $repoRoot 'src\Illuminase.App') `
         -c Release -r win-x64 --self-contained true `
         -p:PublishReadyToRun=true `
         -o $publishDir
@@ -41,13 +41,13 @@ try {
 
     Write-Host "`n-- Packing with Velopack (per-user, no elevation) --" -ForegroundColor Cyan
     dotnet tool run vpk pack `
-        --packId Lumn `
+        --packId Illuminase `
         --packVersion $Version `
         --packDir $publishDir `
-        --packTitle 'Lumn for Windows' `
-        --packAuthors 'Lumn for Windows contributors' `
-        --mainExe Lumn.exe `
-        --icon (Join-Path $repoRoot 'assets\lumn.ico') `
+        --packTitle 'Illuminase for Windows' `
+        --packAuthors 'Illuminase for Windows contributors' `
+        --mainExe Illuminase.exe `
+        --icon (Join-Path $repoRoot 'assets\illuminase.ico') `
         --instLocation PerUser `
         --shortcuts StartMenuRoot
     if ($LASTEXITCODE -ne 0) { throw 'vpk pack failed.' }

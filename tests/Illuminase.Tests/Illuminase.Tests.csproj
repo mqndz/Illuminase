@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Illuminase.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Illuminase.Core\Illuminase.Core.csproj" />
+    <ProjectReference Include="..\..\src\Illuminase.Audio\Illuminase.Audio.csproj" />
+    <!--
+      Illuminase.Rendering is referenced for the lighting engine, which is pure logic with no GPU
+      dependency. ShaderRenderTests is the one exception: it creates a WARP device so that the
+      pixel shader can be rendered and inspected, because a discontinuity introduced there is
+      invisible to any test that only looks at the values going in. WARP is a software
+      rasteriser, so that still needs no graphics hardware.
+    -->
+    <ProjectReference Include="..\..\src\Illuminase.Rendering\Illuminase.Rendering.csproj" />
+  </ItemGroup>
+</Project>

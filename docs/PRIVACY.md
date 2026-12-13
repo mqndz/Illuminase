@@ -1,9 +1,9 @@
 # Privacy
 
-Lumn does everything on your machine. This document says exactly what it touches and, just as
+Illuminase does everything on your machine. This document says exactly what it touches and, just as
 importantly, what it cannot touch.
 
-## What Lumn reads
+## What Illuminase reads
 
 | | |
 |---|---|
@@ -11,18 +11,18 @@ importantly, what it cannot touch.
 | **Display topology** | Monitor names, resolutions, refresh rates and DPI, so the overlay can be positioned correctly. |
 | **Power state** | Whether you are on mains or battery, and the battery percentage, for the battery optimisations. |
 | **Foreground window geometry** | The class name, owning process name and rectangle of the foreground window, only to decide whether a fullscreen app is running. Window *contents* are never read. |
-| **Now-playing metadata** | Title, artist, album, playback state and artwork, from whatever app currently owns the Windows System Media Transport Controls session (Spotify, a browser, etc.), via the built-in `Windows.Media.Control` API. This is an OS-level broadcast every SMTC-registered app already publishes to the system - Lumn does not integrate with Spotify or any other player specifically, needs no login, and makes no network request to get it. Album-art colours are extracted from the artwork bytes locally and are never written to disk. |
+| **Now-playing metadata** | Title, artist, album, playback state and artwork, from whatever app currently owns the Windows System Media Transport Controls session (Spotify, a browser, etc.), via the built-in `Windows.Media.Control` API. This is an OS-level broadcast every SMTC-registered app already publishes to the system - Illuminase does not integrate with Spotify or any other player specifically, needs no login, and makes no network request to get it. Album-art colours are extracted from the artwork bytes locally and are never written to disk. |
 
-## What Lumn cannot do
+## What Illuminase cannot do
 
 These are structural properties of how it is built, not promises about behaviour:
 
 - **The microphone is never opened.** The audio code only ever constructs
   `WasapiLoopbackCapture`, which attaches to an *output* device. There is no code path in the
   application that can reach a capture endpoint. You can verify this: Windows shows a microphone
-  indicator in the system tray whenever any application has one open, and Lumn never triggers it.
-  Settings → Privacy → Microphone will also never list Lumn.
-- **The screen is never captured.** Lumn calls no screen-capture, duplication or recording API.
+  indicator in the system tray whenever any application has one open, and Illuminase never triggers it.
+  Settings → Privacy → Microphone will also never list Illuminase.
+- **The screen is never captured.** Illuminase calls no screen-capture, duplication or recording API.
   It draws *onto* the screen and never reads back from it.
 - **Nothing is recorded.** Audio lives in a single fixed-size ring buffer of about one second,
   which is continuously overwritten. It is never written to disk, never copied elsewhere, and is
@@ -33,9 +33,9 @@ These are structural properties of how it is built, not promises about behaviour
   no update feed is configured rather than contacting anything.
 - **There is no account.** Nothing to sign into, and no licence check.
 
-## What Lumn writes
+## What Illuminase writes
 
-Everything under `%APPDATA%\Lumn\`:
+Everything under `%APPDATA%\Illuminase\`:
 
 | Path | Contents |
 |---|---|
@@ -48,16 +48,16 @@ One registry value, only if you turn on "Start with Windows":
 
 ```
 HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run
-    Lumn = "<path to Lumn.exe>" --minimised
+    Illuminase = "<path to Illuminase.exe>" --minimised
 ```
 
 Per-user, so it needs no administrator rights. Turning the setting off deletes it.
 
-Deleting `%APPDATA%\Lumn\` and that registry value removes every trace of Lumn from the system.
+Deleting `%APPDATA%\Illuminase\` and that registry value removes every trace of Illuminase from the system.
 
 ## Permissions required
 
-**None.** Lumn runs `asInvoker` — no elevation, no UAC prompt, no Windows capability or privacy
+**None.** Illuminase runs `asInvoker` — no elevation, no UAC prompt, no Windows capability or privacy
 permission of any kind. WASAPI loopback needs no consent because it captures output rather than
 input, which is a genuine advantage over the macOS original, where system-audio capture requires
 either a virtual audio driver or an explicit permission grant.

@@ -35,7 +35,7 @@ checklist below and by the end-to-end verification already carried out.
 ### Driving the visualiser by hand
 
 ```bash
-dotnet run --project src/Lumn.App -- --dev
+dotnet run --project src/Illuminase.App -- --dev
 ```
 
 Adds a **Visualiser test** card to the Music page: simulated audio in place of the analyser, an
@@ -81,7 +81,7 @@ premium liquid-glass UI overhaul.
 | Shared-texture pixel content correct | ✅ Read back the D3D11 render target directly (bypassing the D3D9 bridge): a fully-settled frame showed the expected Oklab-tinted glass colour inside the rounded-rect boundary and `(0,0,0,0)` fully transparent outside a corner, confirming the SDF shape and premultiplied alpha are correct |
 | Mouse input reaches WPF through the D3DImage layer | ✅ A UI-Automation `Invoke()` on a button layered over the live D3D surface fired its `Click` handler |
 | Real integration: `MorphController` on `OverlayController`'s render thread | ✅ Compiles and runs; `dotnet test` (105/105) unaffected |
-| Notch dwell/emerge, real media session | ✅ Played a real track (SMTC session from a browser), minimized the Now Playing window to arm the notch, hovered the hot zone: the panel window appeared (`Lumn — notch`, correct bounds) with live artwork/title/artist/transport, past the dwell delay |
+| Notch dwell/emerge, real media session | ✅ Played a real track (SMTC session from a browser), minimized the Now Playing window to arm the notch, hovered the hot zone: the panel window appeared (`Illuminase — notch`, correct bounds) with live artwork/title/artist/transport, past the dwell delay |
 | Panel edge antialiasing | ✅ Sampled a 2-3px soft gradient at the shape's left edge (not a hard 1px clip), consistent with the shader's analytic antialiasing rather than a flat `Border` corner radius |
 | Idle cost | Never re-measured with the notch open-and-idle. The renderer was retired before that happened |
 
@@ -89,7 +89,7 @@ premium liquid-glass UI overhaul.
 
 The pure-WPF morph that replaced the above. Verified on the same machine (Intel Iris Xe,
 1920×1200 @ 150% scaling), driven by a real SMTC session from a browser, with
-`LUMN_LOG_LEVEL=Debug` tracing every state transition.
+`ILLUMINASE_LOG_LEVEL=Debug` tracing every state transition.
 
 | Check | Result |
 |---|---|
@@ -97,7 +97,7 @@ The pure-WPF morph that replaced the above. Verified on the same machine (Intel 
 | Expand on hover | ✅ `Idle -> Pending -> Open`, ~80 ms from cursor arrival to expansion (the 70 ms dwell); artwork, title, artist and transport all in place |
 | **Collapse when the cursor leaves** | ✅ `Open -> Closing -> Idle` in 248 ms (the 250 ms debounce), repeatedly. This is the defect that prompted the rewrite — see `docs/DESIGN_CORRECTION.md` section 8 and the note there |
 | Content travels with the geometry | ✅ A frame captured mid-collapse shows the artwork already shrinking and moving while the shape is still large, rather than content appearing only once the shape has settled |
-| Per-pixel click-through | ✅ `WindowFromPoint` inside the drawn capsule returns Lumn; the same 498×176 window's transparent regions return the windows underneath (explorer, WindowsTerminal). The always-on-top window only swallows clicks where it is visible |
+| Per-pixel click-through | ✅ `WindowFromPoint` inside the drawn capsule returns Illuminase; the same 498×176 window's transparent regions return the windows underneath (explorer, WindowsTerminal). The always-on-top window only swallows clicks where it is visible |
 | Cost | ✅ Within measurement noise. Capsule visible and idle measured **lower** than the same build with the notch disarmed (0.52% vs 0.65% of 12 cores), i.e. the difference is other subsystems, not the notch. Note this is a Debug build with audio capture running, not the configuration the 0.12% figure below was measured in |
 | Throttling regression found while measuring | `FullscreenDetector.Detect()` resolves the foreground window's process name; calling it on the 60 ms notch tick cost ~0.4 percentage points on its own. It is now sampled once a second |
 
@@ -257,18 +257,18 @@ The premium liquid-glass UI overhaul (design tokens, spring motion, hover-reveal
 buttons, cursor-aware lighting, and the notch's GPU liquid morph). See
 `docs/DESIGN_OVERHAUL.md` for the design system this checks against.
 
-Set `LUMN_LOG_LEVEL=Debug` before launching to log every notch state transition, whether the
+Set `ILLUMINASE_LOG_LEVEL=Debug` before launching to log every notch state transition, whether the
 cursor watch is running, and the hot-zone rectangle. The collapsed capsule is now visible at rest,
 so "it never armed" is obvious on screen - but the log is still what separates "the cursor was
 never seen as inside" from "it was seen, and the animation did not run", which is exactly the
 distinction the collapse defect turned on.
 
-- [ ] Notch resting state: with a track playing and Lumn not in the foreground, the collapsed
+- [ ] Notch resting state: with a track playing and Illuminase not in the foreground, the collapsed
       capsule sits at the top-centre of the primary display, flush with the edge, showing the
       artwork thumbnail and the waveform. It is a permanent resting state now, not a hidden one
-- [ ] Notch arming: it appears whenever a track is playing **and Lumn is not the foreground
+- [ ] Notch arming: it appears whenever a track is playing **and Illuminase is not the foreground
       window**. Click on another application first - the notch stays deliberately dormant while
-      Lumn itself is the app in use, so testing it with the Lumn window focused proves nothing
+      Illuminase itself is the app in use, so testing it with the Illuminase window focused proves nothing
 - [ ] Notch hides for fullscreen: play a video fullscreen, or launch a borderless-fullscreen game.
       The capsule must disappear entirely rather than float over it
 - [ ] Notch does not steal clicks: click a maximised browser's tab strip immediately beside the
@@ -279,7 +279,7 @@ distinction the collapse defect turned on.
       artwork, text and transport travelling with the shape - not fading in after it has settled
 - [ ] Notch stays expanded while the cursor moves down into the panel to reach a transport button
 - [ ] **Notch collapses when the cursor moves away**, within about a quarter second. With
-      `LUMN_LOG_LEVEL=Debug` the log must show `Open -> Closing -> Idle`. This is the defect that
+      `ILLUMINASE_LOG_LEVEL=Debug` the log must show `Open -> Closing -> Idle`. This is the defect that
       prompted the rewrite; a build where the log stops at `Closing` has regressed it
 - [ ] Notch reversal: sweep the cursor in and straight back out, repeatedly and at speed. The
       motion must stay continuous - each reversal picks up from wherever the shape had reached,
@@ -306,7 +306,7 @@ distinction the collapse defect turned on.
 - [ ] The resulting `Setup.exe` installs per-user with no elevation prompt
 - [ ] A Start Menu shortcut is created and launches the app with the correct icon
 - [ ] "Start with Windows" in-app still writes the same `HKCU\...\Run` key after an installed launch
-- [ ] Uninstalling via "Apps & Features" removes the installed program files but leaves `%APPDATA%\Lumn\` untouched
-- [ ] The About page's "Remove all Lumn data" action deletes `%APPDATA%\Lumn\` on request and exits
+- [ ] Uninstalling via "Apps & Features" removes the installed program files but leaves `%APPDATA%\Illuminase\` untouched
+- [ ] The About page's "Remove all Illuminase data" action deletes `%APPDATA%\Illuminase\` on request and exits
 - [ ] Re-running the installer over an existing install (upgrade) preserves `config.json` and `profiles\`
 - [ ] The installed exe runs standalone, with no dev environment present, identically to `dotnet run`

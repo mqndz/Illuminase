@@ -1,11 +1,11 @@
-# Building Lumn for Windows
+# Building Illuminase for Windows
 
 ## Prerequisites
 
 **The .NET 9 SDK, and nothing else.**
 
 That is worth stating plainly, because a Direct3D application normally implies a Windows SDK
-install. Lumn compiles its HLSL at runtime through `D3DCompile` (shipped in `d3dcompiler_47.dll`,
+install. Illuminase compiles its HLSL at runtime through `D3DCompile` (shipped in `d3dcompiler_47.dll`,
 present on every Windows 10 and 11 machine), so there is no `fxc.exe` dependency and no build-time
 shader step. Visual Studio is optional; the whole solution builds from the command line.
 
@@ -25,8 +25,8 @@ dotnet --list-sdks
 ## Debug build
 
 ```bash
-dotnet build LumnWindows.sln
-dotnet run --project src/Lumn.App
+dotnet build Illuminase.sln
+dotnet run --project src/Illuminase.App
 ```
 
 Debug builds compile the shader with `ShaderFlags.Debug | SkipOptimization`, which makes it
@@ -42,17 +42,17 @@ Useful arguments:
 ## Release build
 
 ```bash
-dotnet build LumnWindows.sln -c Release
+dotnet build Illuminase.sln -c Release
 ```
 
-Output lands in `src/Lumn.App/bin/Release/net9.0-windows10.0.19041.0/`.
+Output lands in `src/Illuminase.App/bin/Release/net9.0-windows10.0.19041.0/`.
 
 ## Publishing
 
 ### Framework-dependent (small, needs the runtime installed)
 
 ```bash
-dotnet publish src/Lumn.App -c Release -r win-x64 --self-contained false -o publish/framework
+dotnet publish src/Illuminase.App -c Release -r win-x64 --self-contained false -o publish/framework
 ```
 
 Roughly 5 MB. Requires the [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0)
@@ -61,7 +61,7 @@ on the target machine.
 ### Self-contained (larger, runs anywhere)
 
 ```bash
-dotnet publish src/Lumn.App -c Release -r win-x64 --self-contained true -o publish/standalone
+dotnet publish src/Illuminase.App -c Release -r win-x64 --self-contained true -o publish/standalone
 ```
 
 Roughly 150 MB, or about 70 MB with trimming. **Do not enable trimming without testing**: WPF is
@@ -76,7 +76,7 @@ genuine single binary.
 ### Ready-to-run
 
 ```bash
-dotnet publish src/Lumn.App -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o publish/r2r
+dotnet publish src/Illuminase.App -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o publish/r2r
 ```
 
 Cuts cold-start time noticeably, which matters for something launched at login.
@@ -103,7 +103,7 @@ pwsh ./scripts/build-installer.ps1
 ```
 
 The script publishes a self-contained, ReadyToRun `win-x64` build and packs it with `vpk`. Output
-lands in `Releases/`: `Lumn-win-Setup.exe` (the installer), `Lumn-win-Portable.zip`, and the
+lands in `Releases/`: `Illuminase-win-Setup.exe` (the installer), `Illuminase-win-Portable.zip`, and the
 `.nupkg`/`RELEASES` files a future update feed would serve.
 
 Velopack was chosen over WiX/MSI because it produces a **per-user** installer that needs no
@@ -113,15 +113,15 @@ passed explicitly so the installer never prompts for or requires elevation, matc
 project's own no-admin-rights build environment as well as the target user's machine.
 
 **WPF integration note:** Velopack needs `VelopackApp.Build().Run()` to execute before anything
-else in the process, including WPF's own startup — so `Lumn.App.csproj` reclassifies `App.xaml`
+else in the process, including WPF's own startup — so `Illuminase.App.csproj` reclassifies `App.xaml`
 from `ApplicationDefinition` to `Page` and `Program.cs` supplies an explicit `Main()` that calls
 it first, then constructs and runs the WPF `Application`. This is a no-op on every launch except
 the ones the installer performs for its install/update/uninstall hooks.
 
 Verified end to end on this machine: `scripts/build-installer.ps1` runs to completion with no
 UAC prompt, and `vpk pack` confirms the `VelopackApp.Run()` call is present
-(`Verified VelopackApp.Run() in 'System.Void Lumn.App.Program::Main()'`) before producing
-`Lumn-win-Setup.exe`. Running the resulting installer and exercising install/uninstall end to
+(`Verified VelopackApp.Run() in 'System.Void Illuminase.App.Program::Main()'`) before producing
+`Illuminase-win-Setup.exe`. Running the resulting installer and exercising install/uninstall end to
 end is part of the manual checklist in `docs/TESTING.md` rather than this build script, since it
 actually installs the application.
 

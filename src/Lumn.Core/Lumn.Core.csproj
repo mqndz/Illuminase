@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>Lumn.Core</RootNamespace>
-    <UseWindowsForms>false</UseWindowsForms>
-  </PropertyGroup>
-</Project>

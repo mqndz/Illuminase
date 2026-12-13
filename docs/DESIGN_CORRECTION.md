@@ -10,7 +10,7 @@
 > never fired. "Stays open" was the bug, recorded as the result.
 >
 > Fixed by making the close a one-shot `CloseStarted` event raised only on the `Open -> Closing`
-> transition, and pinned by `tests/Lumn.Tests/NotchActivationControllerTests.cs`. The notch has
+> transition, and pinned by `tests/Illuminase.Tests/NotchActivationControllerTests.cs`. The notch has
 > since been rebuilt on WPF's animation clock; see the note at the top of
 > `docs/DESIGN_OVERHAUL.md`. Everything here about the shader and the GPU morph is history.
 
@@ -233,7 +233,7 @@ dock uses.
 
 ## 7. Verification
 
-- `dotnet build LumnWindows.sln` (Debug) — clean, 0 warnings, 0 errors.
+- `dotnet build Illuminase.sln` (Debug) — clean, 0 warnings, 0 errors.
 - `dotnet test` — 105/105 passing, unaffected by this pass.
 - The shape fix was verified by direct GPU pixel readback (not just visual inspection): the
   isolated shader, rendered at `EmergenceT` = 0, 0.12, 0.3, 0.5, 0.7, 1.0 with the notch panel's
@@ -284,7 +284,7 @@ down so it can be repeated.
 `System.Drawing` over a DPI-aware full-screen capture (a throwaway tool in the session scratchpad,
 deliberately not in the repo, like the DXGI harness in `docs/ARCHITECTURE.md`). Two measurements:
 
-- **Row-average luminance down a pure-background column band** (x 200-650 - no artwork, no text,
+- **Row-average luminance down a pure-background coilluminase band** (x 200-650 - no artwork, no text,
   no buttons). A hard horizontal divide shows up as a large step between adjacent rows; a real
   gradient cannot produce one.
 - **Glyph luminance centroid versus button centre**, per dock button.
@@ -374,7 +374,7 @@ that genuinely eats mouse clicks, which is where a maximised browser keeps its t
 
 **Fix.** `NotchHotZoneWindow` is deleted. `AppHost` runs a 60 ms `DispatcherTimer` that reads the
 cursor with `GetCursorPos` and tests it against the hot-zone rectangle (`NotchGeometry.HotZone`,
-pure and unit-tested in `Lumn.Core`, since `Lumn.Tests` does not reference the WPF app project)
+pure and unit-tested in `Illuminase.Core`, since `Illuminase.Tests` does not reference the WPF app project)
 plus the panel's own rectangle while it is showing. There is no invisible window left to swallow
 anything, and both `NotchActivationController` entry points are idempotent, so the state machine
 can no longer be stranded by a missed edge - which is the failure mode the window approach had.
@@ -382,7 +382,7 @@ can no longer be stranded by a missed edge - which is the failure mode the windo
 **Arming also changed, at the user's request.** Previously the notch was armed only while the Now
 Playing window was hidden or minimised, which meant "hover the top of the screen and nothing
 happens" was often the intended behaviour rather than a bug. It is now armed whenever a track is
-playing and Lumn does not own the foreground window: out of the way while you are using Lumn,
+playing and Illuminase does not own the foreground window: out of the way while you are using Illuminase,
 available the moment you switch to anything else, with no need to close to the tray first. That
 condition raises no event to subscribe to, so it is sampled on the same watch tick.
 
@@ -415,7 +415,7 @@ looking.
 
 ### Diagnostics added
 
-Set `LUMN_LOG_LEVEL=Debug` to log every `NotchActivationState` transition, whether the watch is
+Set `ILLUMINASE_LOG_LEVEL=Debug` to log every `NotchActivationState` transition, whether the watch is
 running, and the hot-zone rectangle. The notch is now driven by cursor polling against a rectangle,
 so when it misbehaves there is nothing on screen to inspect - the log is the only way in. This is
 what turned "the notch does not work" into a five-line trace showing exactly where it went wrong.
@@ -424,7 +424,7 @@ what turned "the notch does not work" into a five-line trace showing exactly whe
 
 | Check | Result |
 | --- | --- |
-| `dotnet build LumnWindows.sln -t:Rebuild` | Clean, 0 warnings, 0 errors |
+| `dotnet build Illuminase.sln -t:Rebuild` | Clean, 0 warnings, 0 errors |
 | `dotnet test` | 111/111 (105 before, plus 6 for `NotchGeometry`) |
 | Background divide, pure-background rows | -14.79 before -> **-0.83** after |
 | Dock glyph centring | -16.7 px before -> **+1.1 to +2.3 px** after, all seven buttons |
