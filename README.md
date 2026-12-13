@@ -8,6 +8,8 @@
 
 [Watch the launch video (54 s)](docs/assets/lumn-launch.mp4) · [How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md)
 
+https://github.com/user-attachments/assets/8af40c1b-ee3e-49b8-a7b1-0b955b5eefdb
+
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white)
 ![.NET 9](https://img.shields.io/badge/.NET-9-512BD4?logo=dotnet&logoColor=white)
 ![Direct3D 11](https://img.shields.io/badge/Direct3D-11-222222)
