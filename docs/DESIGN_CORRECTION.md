@@ -14,7 +14,7 @@
 > since been rebuilt on WPF's animation clock; see the note at the top of
 > `docs/DESIGN_OVERHAUL.md`. Everything here about the shader and the GPU morph is history.
 
-Companion to `UI Edits/Claude Code — Liquid Glass UI Correction & Layout Fix.md`, which is the
+Companion to the design-correction brief (a private design note, not in this repo), which was the
 source of truth for this correction pass. That document was written against screenshots taken
 of the first liquid-glass redesign pass (see `docs/DESIGN_OVERHAUL.md`). This records the root
 causes actually found for each reported problem and what was changed.
@@ -34,8 +34,8 @@ goals**, and nothing else in this pass takes priority over them:
 3. **The top notch does not load at all, regardless of cursor position.** A regression: before
    session 2's section-6 changes it at least sometimes opened.
 
-The brief these goals come from, and the screenshots they were reported against, are in
-`UI Edits/` at the repo root.
+The brief these goals come from, and the screenshots they were reported against, are private
+design notes and are not part of this repo.
 
 > ### Why sessions 1-2 shipped broken fixes - the reason session 3 verifies differently
 >

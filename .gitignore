@@ -36,3 +36,13 @@ config.json
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Owner's local notes and Claude Code instructions (kept out of the public repo)
+CLAUDE.md
+Claude Plan.md
+Claude Code Prompt*.md
+/Lumn Windows Recreation.md
+/Screenshot*.png
+UI Edits/
+Top Notch Edits/
+brag-output*/

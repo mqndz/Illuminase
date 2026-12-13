@@ -19,8 +19,8 @@
 > an unresolved gap. The rest of this document — the design tokens, the spring presets, the
 > hover-reveal, magnetic and cursor-glow behaviours — is unaffected and still current.
 
-Companion to `Claude Code Prompt — Premium Liquid Glass UI & Animation Overhaul.md` (repo root),
-which is the source of truth for the target look, feel and motion language. This document
+Companion to the liquid-glass overhaul brief (a private design note, not in this repo),
+which was the source of truth for the target look, feel and motion language. This document
 records the current-state audit that preceded the redesign, the visual/animation system that
 was built, and what's left.
 
